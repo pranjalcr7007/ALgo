@@ -1,0 +1,9 @@
+{
+  "fundamentals_enabled": false,
+  "supertrend_filter": "bullish",
+  "min_adx": 20,
+  "min_di_gap": 5,
+  "require_rising_ema": true,
+  "min_signal_close_location": 0.7,
+  "donchian_entry_period": 20
+}

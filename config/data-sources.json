@@ -1,0 +1,19 @@
+{
+  "active_root": "data/canonical",
+  "policy": "canonical-only-by-default-no-provider-fallback",
+  "stocks_1m": "data/canonical/stocks/minute",
+  "etfs_1m": "data/canonical/etfs/minute",
+  "etfs_official_daily": "data/canonical/etfs/daily",
+  "fundamental_quarters": "data/canonical/fundamentals/screener_historical_quarters.csv",
+  "universe": "data/canonical/reference/universe.csv",
+  "derivatives": "data/canonical/derivatives",
+  "index_reference": "data/canonical/indices",
+  "manifest": "data/canonical/manifest.json",
+  "validation": "data/canonical/validation.json",
+  "legacy_sources": "Consolidated raw price inputs pruned on 2026-10-07; legacy raw reconstruction requires downloads again",
+  "retained_github_archive": "data/canonical/archives/indianmarkets",
+  "retained_github_original_samples": "data/canonical/archives/indianmarkets-original-samples",
+  "retained_derivatives_risk": "data/canonical/archives/derivatives-risk-aug2026",
+  "retained_archives_manifest": "data/canonical/archives/manifest.json",
+  "note": "Archive completeness is not market-calendar, liquidity or corporate-action certification. Minute and official-daily prices must not be substituted silently."
+}

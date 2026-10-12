@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nifty-strategy"
+version = "0.1.0"
+description = "Configurable multi-timeframe Nifty 500 research and alert engine"
+requires-python = ">=3.11"
+dependencies = ["pandas>=2.2,<4", "numpy>=2,<3", "pyarrow>=18", "requests>=2.32"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+marketdata = ["vortex-api==2.1.8"]
+
+[project.scripts]
+nifty = "nifty_strategy.cli:entrypoint"
+
+[tool.setuptools.packages.find]
+include = ["nifty_strategy*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ALgo | Trading Desk</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/lucide.min.js" defer></script><script src="/app.js" defer></script>
+</head>
+<body>
+<aside class="sidebar">
+  <a class="brand" href="/"><span class="brand-mark"><i data-lucide="chart-no-axes-combined"></i></span><span>ALgo<small>TRADING DESK</small></span></a>
+  <div class="workspace-label">WORKSPACE</div>
+  <nav aria-label="Workspace">
+    <button class="nav-item active" data-view="overview"><i data-lucide="layout-dashboard"></i>Overview</button>
+    <button class="nav-item" data-view="portfolio"><i data-lucide="briefcase-business"></i>Portfolio<span id="position-count" class="nav-count">0</span></button>
+    <button class="nav-item" data-view="readiness"><i data-lucide="shield-check"></i>Readiness<span id="blocker-count" class="nav-count warning">?</span></button>
+    <button class="nav-item" data-view="strategy"><i data-lucide="sliders-horizontal"></i>Strategy</button>
+    <button class="nav-item" data-view="activity"><i data-lucide="list-checks"></i>Activity</button>
+  </nav>
+  <div class="sidebar-bottom">
+    <a href="http://127.0.0.1:8765/" target="_blank" rel="noreferrer"><i data-lucide="chart-line"></i>Backtest reports<i data-lucide="arrow-up-right"></i></a>
+    <div class="host"><span class="host-dot"></span><span>Supervised Mac<small>LOCAL WORKSPACE</small></span><i data-lucide="monitor"></i></div>
+  </div>
+</aside>
+<div class="workspace">
+  <header class="topbar"><div class="breadcrumb">Workspace <span>/</span> <strong id="breadcrumb">Overview</strong></div><div class="topbar-right"><span id="connection" class="connection"><span class="dot"></span>Connecting</span><span class="topbar-divider"></span><span class="environment"><i data-lucide="flask-conical"></i>Paper / read-only</span><button id="refresh" class="icon-button" title="Refresh local status" aria-label="Refresh local status"><i data-lucide="refresh-cw"></i></button></div></header>
+  <main>
+    <div class="page-heading"><div><div class="eyebrow">RUPEEZY / OPERATOR WORKSPACE</div><h1 id="page-title">Operations</h1><p id="page-subtitle">Loading account evidence</p></div><span class="locked-label"><i data-lucide="lock-keyhole"></i>Live trading locked</span></div>
+    <div id="error-banner" class="error-banner" hidden></div>
+    <section id="view-overview" class="view">
+      <div class="status-band"><div class="status-symbol"><i data-lucide="shield-alert"></i></div><div><h2 id="release-title">Production release blocked</h2><p id="release-subtitle">Checking readiness evidence</p></div><button class="text-button" data-go="readiness">Review blockers<i data-lucide="arrow-right"></i></button></div>
+      <div class="metrics" id="metrics"></div>
+      <div class="overview-grid">
+        <section class="section"><div class="section-heading"><h2>Runtime &amp; connectivity</h2><span id="runtime-badge" class="badge">Unknown</span></div><div id="runtime-status" class="runtime-status"></div><div id="runtime-details" class="definition-grid"></div><div class="checks-strip" id="broker-checks"></div></section>
+        <section class="section"><div class="section-heading"><h2>Operator controls</h2><i data-lucide="settings-2"></i></div><div class="control-list">
+          <button class="control" data-action="broker_check"><span class="control-icon"><i data-lucide="landmark"></i></span><span><strong>Refresh broker checks</strong><small>Account, margins &amp; release evidence</small></span><i data-lucide="arrow-up-right"></i></button>
+          <button class="control" data-action="feed_check"><span class="control-icon"><i data-lucide="radio"></i></span><span><strong>Check market feed</strong><small>15-second read-only observation</small></span><i data-lucide="arrow-up-right"></i></button>
+          <button class="control" data-action="paper_demo"><span class="control-icon"><i data-lucide="play"></i></span><span><strong>Run paper integration check</strong><small>Synthetic quotes, fills &amp; financing</small></span><i data-lucide="arrow-up-right"></i></button>
+          <button class="control danger" id="halt-paper"><span class="control-icon"><i data-lucide="pause"></i></span><span><strong>Halt paper entries</strong><small>Normal exits remain available</small></span><i data-lucide="arrow-up-right"></i></button>
+          <button class="control disabled" disabled title="Real execution and installed protection are not certified"><span class="control-icon"><i data-lucide="lock-keyhole"></i></span><span><strong>Start live trading</strong><small>Execution &amp; protection not certified</small></span><i data-lucide="lock"></i></button>
+        </div></section>
+      </div>
+      <section class="section"><div class="section-heading"><h2>Account observations</h2><span id="observations-date" class="muted small"></span></div><div class="tabs" id="account-tabs"><button class="active" data-account="positions">Net positions</button><button data-account="holdings">Holdings</button><button data-account="trades">Broker fills</button><button data-account="orders">Orders</button></div><div class="table-wrap" id="account-table"></div><div class="section-footnote"><i data-lucide="info"></i>Manual activity is unassigned. Holdings and net positions may overlap; quantities are not added together.</div></section>
+      <section class="section"><div class="section-heading"><h2>Recent operations</h2><button class="text-button" data-go="activity">All activity<i data-lucide="arrow-right"></i></button></div><div id="recent-activity"></div></section>
+    </section>
+    <section id="view-portfolio" class="view" hidden><section class="section"><div class="section-heading"><h2>Operator-owned real evidence</h2><span class="badge amber">Not reconciled real NAV</span></div><div class="table-wrap" id="live-positions"></div><div class="section-heading"><h3>Requests</h3></div><div class="table-wrap" id="live-actions"></div><div class="section-heading"><h3>Actual fills</h3></div><div class="table-wrap" id="live-fills"></div><div class="section-heading"><h3>Actual financing &amp; other charges</h3></div><div class="table-wrap" id="live-charges"></div></section><div class="section-heading"><h2>Managed paper books</h2><span class="badge">Simulated capital only</span></div><div id="paper-books"></div><section class="section"><div class="section-heading"><h2>Operator request previews</h2><span class="muted small">Not submitted orders</span></div><div class="table-wrap" id="tickets-table"></div></section></section>
+    <section id="view-readiness" class="view" hidden><div class="readiness-top"><div><h2>Release requirements</h2><p class="muted">Broker connectivity is not execution certification.</p></div><span class="badge amber" id="pending-count"></span></div><section class="section"><div class="section-heading"><h2>Latest preparation check</h2><span id="preparation-date" class="muted small"></span></div><div id="preparation-details" class="definition-grid"></div><div id="preparation-checks" class="checks-strip"></div><div id="preparation-blockers"></div></section><div id="readiness-list"></div><section class="section"><div class="section-heading"><h2>Optional daily overlay</h2><span class="badge">Outside the backtested baseline</span></div><div class="risk-settings"><div><strong>Baseline: no additional daily cutoff</strong><p class="muted">The selected backtested risk proportions remain unchanged. An optional overlay halts new entries, not existing losses; real NAV remains unverified.</p></div><div class="risk-form"><select id="risk-limit" aria-label="Optional daily loss overlay"><option value="">Baseline · no daily cutoff</option><option value="0.01">Add 1% daily entry halt</option><option value="0.02">Add 2% daily entry halt</option></select><button class="primary-button" id="save-risk"><i data-lucide="save"></i>Save overlay</button></div></div></section></section>
+    <section id="view-strategy" class="view" hidden><div class="strategy-title"><span class="badge teal">Selected configuration</span><h2>Swing + ETF momentum</h2><p class="muted">One shared sizing reference. Separate strategy ownership. Broker funding is symbol-specific.</p></div><div id="strategy-details"></div></section>
+    <section id="view-activity" class="view" hidden><section class="section"><div class="section-heading"><h2>Control jobs</h2><span class="muted small">This dashboard session</span></div><div id="jobs-list"></div></section><section class="section"><div class="section-heading"><h2>Integration history</h2><span class="muted small">Persisted local results</span></div><div class="table-wrap" id="history-table"></div></section></section>
+    <footer><span><i data-lucide="lock"></i>Dashboard controls cannot send live orders</span><span id="updated-at">Waiting for status</span></footer>
+  </main>
+</div>
+<dialog id="confirm-dialog"><form method="dialog"><div class="dialog-top"><span class="dialog-icon"><i data-lucide="shield-check"></i></span><button value="cancel" class="icon-button" title="Cancel" aria-label="Cancel"><i data-lucide="x"></i></button></div><h2 id="dialog-title">Confirm operation</h2><p id="dialog-description"></p><div id="dialog-extra"></div><div class="dialog-note"><i data-lucide="lock"></i>No live order placement</div><div class="dialog-actions"><button value="cancel" class="secondary-button">Cancel</button><button value="confirm" id="dialog-confirm" class="primary-button">Confirm</button></div></form></dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>

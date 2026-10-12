@@ -1,0 +1,5 @@
+[
+  {"name":"get_price_history","arguments":{"symbol":"LOWVOLIETF","days":2000,"interval":"daily","end_date":"2026-08-31"}},
+  {"name":"get_price_history","arguments":{"symbol":"HAL","days":20,"interval":"daily","end_date":"2023-09-29"}},
+  {"name":"get_adjustment_factors","arguments":{"symbol":"HAL"}}
+]

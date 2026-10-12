@@ -1,0 +1,281 @@
+{
+  "source": "FYERS cache-first daily OHLC",
+  "requested_start": "2021-11-27",
+  "requested_end": "2026-08-31",
+  "loaded": 52,
+  "dropped": [
+    {
+      "symbol": "CHEMICAL",
+      "reason": "insufficient history",
+      "rows": 194
+    },
+    {
+      "symbol": "GROWWHOSPI",
+      "reason": "insufficient history",
+      "rows": 121
+    }
+  ],
+  "coverage": {
+    "NIFTYBEES": {
+      "rows": 1181,
+      "first": "2021-11-29",
+      "last": "2026-08-31"
+    },
+    "JUNIORBEES": {
+      "rows": 1181,
+      "first": "2021-11-29",
+      "last": "2026-08-31"
+    },
+    "MID150BEES": {
+      "rows": 1181,
+      "first": "2021-11-29",
+      "last": "2026-08-31"
+    },
+    "MIDSELIETF": {
+      "rows": 669,
+      "first": "2023-12-20",
+      "last": "2026-08-31"
+    },
+    "MONIFTY500": {
+      "rows": 720,
+      "first": "2023-10-06",
+      "last": "2026-08-31"
+    },
+    "HDFCSML250": {
+      "rows": 873,
+      "first": "2023-02-21",
+      "last": "2026-08-31"
+    },
+    "MOM100": {
+      "rows": 1181,
+      "first": "2021-11-29",
+      "last": "2026-08-31"
+    },
+    "BANKBEES": {
+      "rows": 1181,
+      "first": "2021-11-29",
+      "last": "2026-08-31"
+    },
+    "PSUBNKBEES": {
+      "rows": 1181,
+      "first": "2021-11-29",
+      "last": "2026-08-31"
+    },
+    "PVTBANIETF": {
+      "rows": 669,
+      "first": "2023-12-20",
+      "last": "2026-08-31"
+    },
+    "FINIETF": {
+      "rows": 669,
+      "first": "2023-12-20",
+      "last": "2026-08-31"
+    },
+    "ITBEES": {
+      "rows": 1181,
+      "first": "2021-11-29",
+      "last": "2026-08-31"
+    },
+    "PHARMABEES": {
+      "rows": 1181,
+      "first": "2021-11-29",
+      "last": "2026-08-31"
+    },
+    "AUTOBEES": {
+      "rows": 1140,
+      "first": "2022-01-25",
+      "last": "2026-08-31"
+    },
+    "CONSUMBEES": {
+      "rows": 1181,
+      "first": "2021-11-29",
+      "last": "2026-08-31"
+    },
+    "CONSUMER": {
+      "rows": 413,
+      "first": "2025-01-01",
+      "last": "2026-08-31"
+    },
+    "FMCGIETF": {
+      "rows": 1181,
+      "first": "2021-11-29",
+      "last": "2026-08-31"
+    },
+    "METALIETF": {
+      "rows": 505,
+      "first": "2024-08-20",
+      "last": "2026-08-31"
+    },
+    "OILIETF": {
+      "rows": 523,
+      "first": "2024-07-24",
+      "last": "2026-08-31"
+    },
+    "COMMOIETF": {
+      "rows": 669,
+      "first": "2023-12-20",
+      "last": "2026-08-31"
+    },
+    "INFRAIETF": {
+      "rows": 669,
+      "first": "2023-12-20",
+      "last": "2026-08-31"
+    },
+    "CPSEETF": {
+      "rows": 1181,
+      "first": "2021-11-29",
+      "last": "2026-08-31"
+    },
+    "ICICIB22": {
+      "rows": 1181,
+      "first": "2021-11-29",
+      "last": "2026-08-31"
+    },
+    "MOCAPITAL": {
+      "rows": 362,
+      "first": "2025-03-13",
+      "last": "2026-08-31"
+    },
+    "MODEFENCE": {
+      "rows": 500,
+      "first": "2024-08-27",
+      "last": "2026-08-31"
+    },
+    "MOREALTY": {
+      "rows": 605,
+      "first": "2024-03-21",
+      "last": "2026-08-31"
+    },
+    "MOTOUR": {
+      "rows": 303,
+      "first": "2025-06-12",
+      "last": "2026-08-31"
+    },
+    "GROWWPOWER": {
+      "rows": 263,
+      "first": "2025-08-07",
+      "last": "2026-08-31"
+    },
+    "GROWWRAIL": {
+      "rows": 385,
+      "first": "2025-02-07",
+      "last": "2026-08-31"
+    },
+    "DIVOPPBEES": {
+      "rows": 1181,
+      "first": "2021-11-29",
+      "last": "2026-08-31"
+    },
+    "EVINDIA": {
+      "rows": 528,
+      "first": "2024-07-16",
+      "last": "2026-08-31"
+    },
+    "INTERNET": {
+      "rows": 285,
+      "first": "2025-07-08",
+      "last": "2026-08-31"
+    },
+    "MNC": {
+      "rows": 606,
+      "first": "2024-03-20",
+      "last": "2026-08-31"
+    },
+    "SELECTIPO": {
+      "rows": 1181,
+      "first": "2021-11-29",
+      "last": "2026-08-31"
+    },
+    "TOP10ADD": {
+      "rows": 489,
+      "first": "2024-09-11",
+      "last": "2026-08-31"
+    },
+    "LOWVOLIETF": {
+      "rows": 669,
+      "first": "2023-12-20",
+      "last": "2026-08-31"
+    },
+    "NV20IETF": {
+      "rows": 669,
+      "first": "2023-12-20",
+      "last": "2026-08-31"
+    },
+    "QUAL30IETF": {
+      "rows": 669,
+      "first": "2023-12-20",
+      "last": "2026-08-31"
+    },
+    "NIFTYQLITY": {
+      "rows": 1000,
+      "first": "2022-08-19",
+      "last": "2026-08-31"
+    },
+    "MONQ50": {
+      "rows": 1159,
+      "first": "2021-12-29",
+      "last": "2026-08-31"
+    },
+    "HDFCGROWTH": {
+      "rows": 972,
+      "first": "2022-09-29",
+      "last": "2026-08-31"
+    },
+    "MOM50": {
+      "rows": 1181,
+      "first": "2021-11-29",
+      "last": "2026-08-31"
+    },
+    "MOMENTUM50": {
+      "rows": 476,
+      "first": "2024-09-30",
+      "last": "2026-08-31"
+    },
+    "MOVALUE": {
+      "rows": 991,
+      "first": "2022-08-26",
+      "last": "2026-08-31"
+    },
+    "MON100": {
+      "rows": 1181,
+      "first": "2021-11-29",
+      "last": "2026-08-31"
+    },
+    "MAFANG": {
+      "rows": 1181,
+      "first": "2021-11-29",
+      "last": "2026-08-31"
+    },
+    "HNGSNGBEES": {
+      "rows": 1181,
+      "first": "2021-11-29",
+      "last": "2026-08-31"
+    },
+    "GOLDBEES": {
+      "rows": 1181,
+      "first": "2021-11-29",
+      "last": "2026-08-31"
+    },
+    "SILVERBEES": {
+      "rows": 1132,
+      "first": "2022-02-07",
+      "last": "2026-08-31"
+    },
+    "LTGILTBEES": {
+      "rows": 1071,
+      "first": "2022-05-10",
+      "last": "2026-08-31"
+    },
+    "EBBETF0430": {
+      "rows": 1181,
+      "first": "2021-11-29",
+      "last": "2026-08-31"
+    },
+    "GILT5YBEES": {
+      "rows": 1181,
+      "first": "2021-11-29",
+      "last": "2026-08-31"
+    }
+  },
+  "note": "Cached complete minute sessions use last regular-minute Close; downloaded candles use FYERS daily Close. No independent split adjustment is applied."
+}

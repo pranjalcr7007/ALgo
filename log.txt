@@ -1,0 +1,87 @@
+[1/500] 360ONE: 1 uncovered ranges
+  2023-11-07 through 2024-05-31
+Excluded 60 non-regular-session bars for 360ONE; retained in excluded_candles.parquet
+Failed 360ONE: Invalid candle price bounds
+[2/500] 3MINDIA: 1 uncovered ranges
+  2023-08-04 through 2024-05-31
+Failed 3MINDIA: Invalid candle price bounds
+[3/500] ABB: 1 uncovered ranges
+  2023-08-04 through 2024-05-31
+Failed ABB: Invalid candle price bounds
+[4/500] ACC: 1 uncovered ranges
+  2023-11-07 through 2024-05-31
+Excluded 60 non-regular-session bars for ACC; retained in excluded_candles.parquet
+Failed ACC: Invalid candle price bounds
+[5/500] ACMESOLAR: 1 uncovered ranges
+  2023-05-01 through 2024-09-03
+Failed ACMESOLAR: FYERS reported an API error; check symbol, dates, token and History permission
+[6/500] AIAENG: 1 uncovered ranges
+  2023-11-07 through 2024-05-31
+Excluded 60 non-regular-session bars for AIAENG; retained in excluded_candles.parquet
+Failed AIAENG: Invalid candle price bounds
+[7/500] APLAPOLLO: 1 uncovered ranges
+  2023-11-07 through 2024-05-31
+Excluded 60 non-regular-session bars for APLAPOLLO; retained in excluded_candles.parquet
+Failed APLAPOLLO: Invalid candle price bounds
+[8/500] AUBANK: 1 uncovered ranges
+  2023-11-07 through 2024-05-31
+Excluded 60 non-regular-session bars for AUBANK; retained in excluded_candles.parquet
+Failed AUBANK: Invalid candle price bounds
+[9/500] AWL: 1 uncovered ranges
+  2023-11-07 through 2024-05-31
+Excluded 60 non-regular-session bars for AWL; retained in excluded_candles.parquet
+Failed AWL: Invalid candle price bounds
+[10/500] AADHARHFC: 1 uncovered ranges
+  2023-05-01 through 2024-05-31
+Failed AADHARHFC: FYERS reported an API error; check symbol, dates, token and History permission
+[11/500] AARTIIND: 0 uncovered ranges
+[12/500] AAVAS: 1 uncovered ranges
+  2023-05-01 through 2024-05-31
+Excluded 2 non-regular-session bars for AAVAS; retained in excluded_candles.parquet
+Excluded 60 non-regular-session bars for AAVAS; retained in excluded_candles.parquet
+Failed AAVAS: Invalid candle price bounds
+[13/500] ABBOTINDIA: 1 uncovered ranges
+  2023-05-01 through 2024-05-31
+Excluded 60 non-regular-session bars for ABBOTINDIA; retained in excluded_candles.parquet
+Failed ABBOTINDIA: Invalid candle price bounds
+[14/500] ACE: 1 uncovered ranges
+  2023-05-01 through 2024-05-31
+Excluded 1 non-regular-session bars for ACE; retained in excluded_candles.parquet
+Excluded 60 non-regular-session bars for ACE; retained in excluded_candles.parquet
+Failed ACE: Invalid candle price bounds
+[15/500] ACUTAAS: 1 uncovered ranges
+  2023-05-01 through 2024-05-31
+Excluded 1 non-regular-session bars for ACUTAAS; retained in excluded_candles.parquet
+Failed ACUTAAS: Invalid candle price bounds
+[16/500] ADANIENSOL: 1 uncovered ranges
+  2023-05-01 through 2024-05-31
+Excluded 1 non-regular-session bars for ADANIENSOL; retained in excluded_candles.parquet
+Failed ADANIENSOL: Invalid candle price bounds
+[17/500] ADANIENT: 1 uncovered ranges
+  2023-05-01 through 2024-05-31
+Excluded 1 non-regular-session bars for ADANIENT; retained in excluded_candles.parquet
+Excluded 60 non-regular-session bars for ADANIENT; retained in excluded_candles.parquet
+Downloaded/resumed ADANIENT
+[18/500] ADANIGREEN: 1 uncovered ranges
+  2023-05-01 through 2024-05-31
+Excluded 2 non-regular-session bars for ADANIGREEN; retained in excluded_candles.parquet
+Excluded 60 non-regular-session bars for ADANIGREEN; retained in excluded_candles.parquet
+Failed ADANIGREEN: Invalid candle price bounds
+[19/500] ADANIPORTS: 1 uncovered ranges
+  2023-05-01 through 2024-05-31
+Excluded 1 non-regular-session bars for ADANIPORTS; retained in excluded_candles.parquet
+Excluded 60 non-regular-session bars for ADANIPORTS; retained in excluded_candles.parquet
+Failed ADANIPORTS: Invalid candle price bounds
+[20/500] ADANIPOWER: 1 uncovered ranges
+  2023-05-01 through 2024-05-31
+Excluded 2 non-regular-session bars for ADANIPOWER; retained in excluded_candles.parquet
+Excluded 60 non-regular-session bars for ADANIPOWER; retained in excluded_candles.parquet
+Failed ADANIPOWER: Invalid candle price bounds
+[21/500] ATGL: 1 uncovered ranges
+  2023-05-01 through 2024-05-31
+Excluded 1 non-regular-session bars for ATGL; retained in excluded_candles.parquet
+Excluded 60 non-regular-session bars for ATGL; retained in excluded_candles.parquet
+Failed ATGL: Invalid candle price bounds
+[22/500] ABCAPITAL: 1 uncovered ranges
+  2023-05-01 through 2024-05-31
+Excluded 2 non-regular-session bars for ABCAPITAL; retained in excluded_candles.parquet

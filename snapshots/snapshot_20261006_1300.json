@@ -1,0 +1,113 @@
+{
+  "layer1": {
+    "score": 3.45,
+    "metrics": {
+      "CBOE VIX": {
+        "score": 4,
+        "value": 15.5
+      },
+      "S&P 500 Chg%": {
+        "score": 4,
+        "value": 0.66
+      },
+      "DXY": {
+        "score": 3,
+        "value": 102.17
+      },
+      "US 10Y Yield": {
+        "score": 1,
+        "value": 5.31
+      },
+      "Asian Markets": {
+        "score": 5,
+        "value": 0.95
+      }
+    }
+  },
+  "layer2": {
+    "score": 2.9,
+    "metrics": {
+      "India VIX": {
+        "score": 4,
+        "value": 13.9
+      },
+      "FII/DII Flow": {
+        "score": 1,
+        "value": "both_sell"
+      },
+      "A/D Ratio": {
+        "score": 3,
+        "value": 1.11
+      },
+      "Nifty Change%": {
+        "score": 4,
+        "value": 0.69
+      }
+    }
+  },
+  "layer3": {
+    "score": null,
+    "metrics": {
+      "PCR": {
+        "score": null,
+        "value": null
+      },
+      "OI Wall Spread": {
+        "score": null,
+        "value": "N/A"
+      }
+    }
+  },
+  "layer4": {
+    "score": 3.05,
+    "metrics": {
+      "Gold Chg%": {
+        "score": 3,
+        "value": 0.26
+      },
+      "Crude Chg%": {
+        "score": 5,
+        "value": -1.58
+      },
+      "USD/INR": {
+        "score": 1,
+        "value": 96.42
+      },
+      "LiquidBees Chg": {
+        "score": 4,
+        "value": 0.0
+      }
+    }
+  },
+  "layer5": {
+    "score": null,
+    "metrics": {
+      "Overall Sentiment": {
+        "score": null,
+        "value": "0% bull / 0% bear"
+      },
+      "Articles Scored": {
+        "score": null,
+        "value": 0
+      },
+      "Model Used": {
+        "score": null,
+        "value": "VADER"
+      }
+    }
+  },
+  "composite": 3.12,
+  "signal": {
+    "label": "\ud83d\udfe1 PLAY \u2014 REDUCE SIZE",
+    "color": "#FFD700",
+    "action": "Mixed signals. Trade selectively. Reduce leverage and stick to high-conviction setups."
+  },
+  "panic": {
+    "triggered": true,
+    "reasons": [
+      "Both FII & DII are net sellers today",
+      "USD/INR at 96.42 \u2014 Rupee under heavy stress"
+    ]
+  },
+  "timestamp_collected": "2026-10-06T13:00:03.317610"
+}

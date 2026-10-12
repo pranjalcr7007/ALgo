@@ -1,0 +1,22 @@
+{
+  "stage": "owner_approved_supervised_pilot",
+  "deployment_host": "local_mac_supervised",
+  "daily_loss_limit_fraction_session_start_nav": null,
+  "daily_loss_control": "baseline_without_added_daily_cutoff",
+  "on_daily_loss_limit": "halt_new_entries_keep_normal_exits",
+  "broker_observation_ledger": "runtime/rupeezy/broker-observations.sqlite3",
+  "order_transport_enabled": false,
+  "owner_approval": {
+    "approved": true,
+    "as_of": "2026-10-09T15:45:17+05:30",
+    "source": "direct_user_instruction",
+    "scope": "user_started_supervised_pilot",
+    "initial_real_capital": 100000,
+    "virtual_capital": 2000000,
+    "estimated_fees_accepted": true,
+    "config_sha256": "f49c8990532544232547ed0f45b74bd979ae5e908c088188bda8e2fc12d34980",
+    "bypass_missing_data_or_order_ownership": false,
+    "production_certification": false
+  },
+  "notes": "Owner approved a user-started supervised INR 1 lakh pilot on 9 October 2026 with INR 20 lakh virtual sizing and unchanged backtested risk proportions. Estimated fees are accepted with a reserve. Approval is not an execution test or permission to fabricate missing inputs. Default transport remains off; the user-only CLI can arm a session without bypassing technical safeguards."
+}

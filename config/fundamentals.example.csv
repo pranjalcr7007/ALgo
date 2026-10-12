@@ -1,0 +1,2 @@
+symbol,published_at,net_profit,operating_cash_flow,roa,previous_roa,unsecured_loans,previous_unsecured_loans,current_ratio,previous_current_ratio,gross_margin,previous_gross_margin,asset_turnover,previous_asset_turnover,shares,previous_shares
+FICTITIOUS_EXAMPLE,2024-06-01T18:00:00+05:30,100,120,0.08,0.07,20,25,1.5,1.4,0.3,0.28,1.1,1.0,1000000,1000000

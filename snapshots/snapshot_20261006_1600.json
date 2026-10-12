@@ -1,0 +1,112 @@
+{
+  "layer1": {
+    "score": 3.45,
+    "metrics": {
+      "CBOE VIX": {
+        "score": 4,
+        "value": 15.4
+      },
+      "S&P 500 Chg%": {
+        "score": 4,
+        "value": 0.66
+      },
+      "DXY": {
+        "score": 3,
+        "value": 101.99
+      },
+      "US 10Y Yield": {
+        "score": 1,
+        "value": 5.31
+      },
+      "Asian Markets": {
+        "score": 5,
+        "value": 1.04
+      }
+    }
+  },
+  "layer2": {
+    "score": 4.21,
+    "metrics": {
+      "India VIX": {
+        "score": 4,
+        "value": 13.61
+      },
+      "FII/DII Flow": {
+        "score": null,
+        "value": "unknown"
+      },
+      "A/D Ratio": {
+        "score": 4,
+        "value": 1.86
+      },
+      "Nifty Change%": {
+        "score": 5,
+        "value": 0.98
+      }
+    }
+  },
+  "layer3": {
+    "score": null,
+    "metrics": {
+      "PCR": {
+        "score": null,
+        "value": null
+      },
+      "OI Wall Spread": {
+        "score": null,
+        "value": "N/A"
+      }
+    }
+  },
+  "layer4": {
+    "score": 1.75,
+    "metrics": {
+      "Gold Chg%": {
+        "score": 2,
+        "value": 0.57
+      },
+      "Crude Chg%": {
+        "score": 1,
+        "value": -2.18
+      },
+      "USD/INR": {
+        "score": 1,
+        "value": 96.42
+      },
+      "LiquidBees Chg": {
+        "score": 4,
+        "value": 0.0
+      }
+    }
+  },
+  "layer5": {
+    "score": null,
+    "metrics": {
+      "Overall Sentiment": {
+        "score": null,
+        "value": "0% bull / 0% bear"
+      },
+      "Articles Scored": {
+        "score": null,
+        "value": 0
+      },
+      "Model Used": {
+        "score": null,
+        "value": "VADER"
+      }
+    }
+  },
+  "composite": 3.34,
+  "signal": {
+    "label": "\ud83d\udfe1 PLAY \u2014 REDUCE SIZE",
+    "color": "#FFD700",
+    "action": "Mixed signals. Trade selectively. Reduce leverage and stick to high-conviction setups."
+  },
+  "panic": {
+    "triggered": true,
+    "reasons": [
+      "USD/INR at 96.42 \u2014 Rupee under heavy stress"
+    ]
+  },
+  "timestamp_collected": "2026-10-06T16:00:03.826845"
+}

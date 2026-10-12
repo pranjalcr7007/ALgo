@@ -1,0 +1,14 @@
+{
+  "account": "COPY_ACCOUNT_FINGERPRINT_FROM_EXISTING_PRIVATE_ANCHOR",
+  "as_of": "YYYY-MM-DDT00:00:00+05:30",
+  "source_verified": false,
+  "estimated_fees_accepted": true,
+  "cash_balance": null,
+  "loan_principal": null,
+  "fee_reserve_inr": 500,
+  "statement_scope": "settled_cash_and_mtf_principal",
+  "opening_inventory_reconciled": false,
+  "prior_session_fills_reconciled": false,
+  "positions": [],
+  "source_documents": []
+}

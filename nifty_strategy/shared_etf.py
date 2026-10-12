@@ -1,0 +1,210 @@
+"""Daily-proxy ETF events drawing from a single external portfolio cash ledger."""
+import math
+
+import pandas as pd
+
+from .etf_rotation import exit_reason, momentum_exit_flags
+
+
+def review_dates(sessions, frequency):
+    """Calendar anchored; holidays move reviews within, never across, a week."""
+    if frequency == 'monthly':
+        return sessions.to_series().groupby(sessions.to_period('M')).first()
+    if frequency not in ('weekly', 'alternate_weekly'):
+        raise ValueError('Invalid ETF review frequency')
+    dates = sessions.to_series().groupby(sessions.to_period('W-SUN')).first()
+    if frequency == 'alternate_weekly':
+        weeks = dates.dt.to_period('W-SUN').dt.start_time
+        dates = dates[((weeks-pd.Timestamp('2023-05-01')).dt.days//7) % 2 == 0]
+    return dates
+
+
+class SharedETF:
+    def __init__(self, frames, scores, sessions, leverage=4., fee=.0012, slippage=.001, margin_fractions=None,
+                 exposure_limits=None, broker=None, allocation_leverage=None, momentum_exit_enabled=True,
+                 review_frequency='monthly', momentum_exit_period=40, cash_only_nav_threshold=None,
+                 mtf_eligible_only=False):
+        self.frames, self.scores, self.sessions = frames, scores, sessions
+        self.leverage, self.fee, self.slip = leverage, fee, slippage
+        self.momentum_exit_enabled = momentum_exit_enabled
+        if not isinstance(momentum_exit_period, int) or momentum_exit_period < 2:
+            raise ValueError('Invalid ETF exit SMA period')
+        self.momentum_exit_period = momentum_exit_period
+        if cash_only_nav_threshold is not None and (not math.isfinite(cash_only_nav_threshold) or cash_only_nav_threshold <= 0):
+            raise ValueError('Invalid ETF cash-only NAV threshold')
+        self.cash_only_nav_threshold = cash_only_nav_threshold
+        self.cash_only_since = None
+        self.mtf_eligible_only = mtf_eligible_only
+        if review_frequency not in ('monthly', 'weekly', 'alternate_weekly'):
+            raise ValueError('Invalid ETF review frequency')
+        self.review_frequency = review_frequency
+        self.allocation_leverage = leverage if allocation_leverage is None else allocation_leverage
+        if not math.isfinite(self.allocation_leverage) or self.allocation_leverage < 1:
+            raise ValueError('Invalid ETF allocation leverage reference')
+        self.margin_fractions = margin_fractions
+        self.exposure_limits, self.broker = exposure_limits, broker
+        if margin_fractions is not None and (set(frames)-set(margin_fractions) or
+                any(not 1/leverage <= m <= 1 for m in margin_fractions.values())):
+            raise ValueError('Missing or invalid ETF contribution fractions')
+        self.positions, self.marks = {}, {}
+        self.pending, self.momentum_pending = None, {}
+        self.momentum_blocked = {}
+        self.flags = {s: momentum_exit_flags(f.close, sessions, momentum_exit_period) for s, f in frames.items()}
+        self.trades, self.fills, self.decisions = [], [], []
+        self.monthly = set(sessions.to_series().groupby(sessions.to_period('M')).first())
+        self.reviews = set(review_dates(sessions, review_frequency))
+
+    def is_open(self, stamp):
+        return stamp.strftime('%H:%M') == '09:15' and stamp.tz_localize(None).normalize() in self.sessions
+
+    def is_close(self, stamp):
+        return stamp.strftime('%H:%M') == '15:29' and stamp.tz_localize(None).normalize() in self.sessions
+
+    def mark(self, stamp, column):
+        date = stamp.tz_localize(None).normalize()
+        for symbol in self.positions:
+            if date not in self.frames[symbol].index:
+                raise ValueError(f'Missing held ETF {symbol} on {date}')
+            self.marks[symbol] = float(self.frames[symbol].loc[date, column])
+
+    def value(self, symbol):
+        return self.positions[symbol]['quantity']*self.marks[symbol]
+
+    def gross(self):
+        return sum(self.value(s) for s in self.positions)
+
+    def extra_margin(self):
+        """Additional contribution beyond the existing common leverage ceiling."""
+        if self.margin_fractions is None and self.cash_only_nav_threshold is None:
+            return 0.
+        return sum(self.value(s)*(p.get('margin_fraction', self.margin_fractions[s] if self.margin_fractions is not None else 1/self.leverage)-1/self.leverage)
+                   for s, p in self.positions.items())
+
+    def observe_nav(self, stamp, nav):
+        if self.cash_only_nav_threshold is not None and self.cash_only_since is None and nav >= self.cash_only_nav_threshold:
+            self.cash_only_since = stamp
+            self.decisions.append(dict(date=str(stamp), symbol=None, reason='cash_only_threshold_reached', nav=nav))
+
+    def sell(self, symbol, stamp, reason):
+        p = self.positions.pop(symbol)
+        price = self.marks[symbol]*(1-self.slip)
+        fees = (self.broker.fee(symbol, 'etf', 'sell', p['quantity'], price, stamp, entry=p, record=True)
+                if self.broker else price*p['quantity']*self.fee)
+        if self.broker and hasattr(self.broker, 'liquidation_fee') and 'margin_liquidation' in reason:
+            fees += self.broker.liquidation_fee(symbol, 'etf', stamp)
+        proceeds = price*p['quantity']-fees
+        self.trades.append(dict(symbol=symbol, strategy='etf', entry_time=p['entry_time'], exit_time=stamp,
+            entry_price=p['entry_price'], exit_price=price, quantity=p['quantity'],
+            pnl=proceeds-p['cost'], fees=p['buy_fee']+fees, exit_reason=reason,
+            cash_funded=p.get('cash_funded', False),
+            return_bps=(proceeds/p['cost']-1)*10000,
+            holding_calendar_days=(stamp-p['entry_time']).total_seconds()/86400))
+        self.fills.append(dict(timestamp=stamp, symbol=symbol, strategy='etf', side='sell', quantity=p['quantity'], price=price, fees=fees))
+        return proceeds
+
+    def exits(self, stamp):
+        proceeds = 0.
+        for symbol, signal in sorted(self.momentum_pending.items()):
+            if symbol in self.positions:
+                proceeds += self.sell(symbol, stamp, f'daily_momentum_sma{self.momentum_exit_period}')
+                self.momentum_blocked[symbol] = signal
+        if self.pending:
+            for symbol, reason in self.pending['exits']:
+                if symbol in self.positions:
+                    proceeds += self.sell(symbol, stamp, reason)
+        self.momentum_pending.clear()
+        return proceeds
+
+    def entries(self, stamp, nav, combined_gross, swing_extra_margin=0.):
+        self.observe_nav(stamp, nav)
+        if not self.pending:
+            return 0.
+        date = stamp.tz_localize(None).normalize()
+        cash_only = self.cash_only_since is not None
+        fee_kwargs = {'cash_funded': True} if cash_only else {}
+        allocation = (1. if cash_only else self.allocation_leverage)*max(0., nav)/6
+        reserve = max(500., nav*.001)
+        if self.broker and hasattr(self.broker, 'reserved_margin'):
+            reserve += self.leverage*self.broker.reserved_margin()
+        cash_change = 0.
+        targets = self.pending['targets']
+        if self.mtf_eligible_only:
+            # The production signal queue orders simultaneous ETF buys by symbol.
+            targets = sorted(targets, key=lambda row: row['symbol'])
+        for row in targets:
+            symbol = row['symbol']
+            if symbol in self.positions or not row['entry_gate']:
+                continue
+            if self.mtf_eligible_only and not cash_only and (self.margin_fractions is None or self.margin_fractions[symbol] >= 1):
+                self.decisions.append(dict(date=str(date.date()), symbol=symbol, reason='MTF_unavailable_no_delivery_substitution'))
+                continue
+            if symbol in self.momentum_blocked and self.pending['signal'] <= self.momentum_blocked[symbol]:
+                continue
+            if date not in self.frames[symbol].index or row['median_volume'] <= 0:
+                self.decisions.append(dict(date=str(date.date()), symbol=symbol, reason='missing_entry_quote'))
+                continue
+            raw = float(self.frames[symbol].loc[date, 'open'])
+            price = raw*(1+self.slip)
+            if price > row['close']*1.02:
+                self.decisions.append(dict(date=str(date.date()), symbol=symbol, reason='entry_gap_collar'))
+                continue
+            capacity = max(0., (self.leverage*nav-combined_gross-reserve)/
+                (raw+self.leverage*(price-raw+price*self.fee)))
+            fraction = 1. if cash_only else self.margin_fractions[symbol] if self.margin_fractions is not None else 1/self.leverage
+            if self.margin_fractions is not None or cash_only:
+                headroom = nav-combined_gross/self.leverage-self.extra_margin()-swing_extra_margin-reserve/self.leverage
+                capacity = min(capacity, max(0., headroom/
+                    (raw*fraction+price-raw+price*self.fee)))
+            quantity = math.floor(min(capacity, allocation/(price*(1+self.fee)), row['median_volume']*.01))
+            if self.exposure_limits is not None:
+                quantity = min(quantity, math.floor(self.exposure_limits[symbol]/price)) if math.isfinite(self.exposure_limits[symbol]) else quantity
+            if self.broker and quantity > 0:
+                from .mstock_costs import limit_quantity
+                headroom = nav-combined_gross/self.leverage-self.extra_margin()-swing_extra_margin-reserve/self.leverage
+                def admissible(q):
+                    fees = self.broker.fee(symbol, 'etf', 'buy', q, price, stamp, **fee_kwargs)
+                    return q*(raw*fraction+price-raw)+fees <= headroom and q*price+fees <= allocation
+                quantity = limit_quantity(quantity, admissible)
+            if quantity < 1 or len(self.positions) >= 6:
+                self.decisions.append(dict(date=str(date.date()), symbol=symbol, reason='shared_funding_capacity'))
+                continue
+            fees = (self.broker.fee(symbol, 'etf', 'buy', quantity, price, stamp, record=True, **fee_kwargs)
+                    if self.broker else quantity*price*self.fee)
+            cost = quantity*price+fees
+            self.positions[symbol] = dict(quantity=quantity, entry_time=stamp, entry_price=price,
+                peak=price, cost=cost, buy_fee=fees)
+            if cash_only:
+                self.positions[symbol].update(cash_funded=True, margin_fraction=1.)
+            self.marks[symbol] = raw
+            self.fills.append(dict(timestamp=stamp, symbol=symbol, strategy='etf', side='buy', quantity=quantity, price=price, fees=fees,
+                                   cash_funded=cash_only))
+            cash_change -= cost
+            nav -= cost-raw*quantity
+            combined_gross += raw*quantity
+        self.pending = None
+        return cash_change
+
+    def signals(self, stamp):
+        date = stamp.tz_localize(None).normalize()
+        self.momentum_pending = ({s: date for s in self.positions if bool(self.flags[s].loc[date])}
+                                 if self.momentum_exit_enabled else {})
+        if date not in self.reviews and date not in self.monthly:
+            return
+        targets = []
+        if date in self.reviews:
+            rows = self.scores[self.scores.signal_date.eq(str(date.date()))]
+            if rows.empty:
+                raise ValueError(f'Missing causal ETF scores {date}')
+            targets = rows[rows.target.eq(True)].sort_values('rank').to_dict('records')
+        names = {r['symbol'] for r in targets} if date in self.reviews else set(self.positions)
+        exits = []
+        for symbol, p in self.positions.items():
+            if date in self.monthly:
+                peak, reason, _ = exit_reason(p['entry_price'], p['peak'], self.marks[symbol], symbol in names)
+                p['peak'] = peak
+            else:
+                reason = 'Rotation' if symbol not in names else None
+            if reason:
+                exits.append((symbol, reason))
+            self.decisions.append(dict(date=str(date.date()), symbol=symbol, reason=reason or 'RETAIN'))
+        self.pending = dict(targets=targets, exits=exits, signal=date)

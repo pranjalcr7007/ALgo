@@ -1,0 +1,571 @@
+YouTube transcript
+Video ID: uu3zGIXaG8g
+Language: en-IN
+Captions: authored or unspecified
+
+[0:00] So hello everyone, welcome back to our channel. As you guys demanded
+[0:05] that you need a video
+[0:07] on scalping. Today in this video, not only you are going to learn
+[0:10] a small secret or a
+[0:12] small strategy on scalping. According to Mr. Subashish, this
+[0:15] is a game changer setup.
+[0:17] You will use it like scalping but the profits will be huge. So
+[0:22] without wasting any second,
+[0:24] let's start with today's game changer setup. So let's start.
+[0:28] So this setup is called 5EMA. You won't get it anywhere. Even
+[0:32] if you get it, you will
+[0:34] get it from somewhere through me. So first thing, I will explain
+[0:37] the concept.
+[0:38] First understand the logic, then we will see the setup in the
+[0:40] chart.
+[0:41] Today's day has given a very good profit. We will see tomorrow's
+[0:44] day also.
+[0:45] It is a very good setup. Let's start the video. I will teach
+[0:48] you from the logic.
+[0:49] First thing, generally what happens is, the name of this setup
+[0:52] is 5EMA.
+[0:53] Many people know 5EMA as exponential moving average.
+[0:59] See, there is SMA and exponential. This works a little.
+[1:04] So generally what happens is, keep in mind one point. When I
+[1:07] am telling 5EMA,
+[1:08] many people must be knowing that 5EMA will work along with the
+[1:11] price.
+[1:12] What setup will be available in it? Correct? So what happens
+[1:15] is,
+[1:16] If I ask you a question, the price is around 5EMA. Do you know
+[1:22] why?
+[1:23] Because in the last 5 candles, we will have the same time frame.
+[1:27] It won't be difficult for you. We have to see it in the 5 minute
+[1:30] time frame.
+[1:31] I will tell you the concept in the setup. So why does this work?
+[1:35] First thing, it follows the price. Maximum candle touches 5EMA.
+[1:41] But there is a time when the price goes up or down.
+[1:48] That means there is a deviation in the price and indicator.
+[1:53] So there are two things. Either the indicator will come to the
+[1:55] price or the price will go to the indicator.
+[1:58] In both the cases, we will have a mean reversion and a stretch
+[2:02] where we can get money.
+[2:04] Imagine, an indicator was running like this and a candle is made
+[2:08] here.
+[2:09] That means either it will go there or it will go down as a negative.
+[2:13] Price will come down to follow the mean because its ratio is
+[2:16] like this.
+[2:17] It will run along with the candle. So we are going to trade in
+[2:20] this deviation.
+[2:21] This is our concept. Now I will tell you the setup in detail.
+[2:25] Everyone write in the copy and paste because this will be very
+[2:28] useful to you.
+[2:29] How does the screen clear?
+[2:33] Now we will see the time frame. We will have a 5-minute time
+[2:41] frame for selling.
+[2:43] For selling, you can sort CE, future and you can buy PE.
+[2:53] For these three things, your time frame will be the same. I hope
+[2:56] you understood this point.
+[2:58] We will do selling. Whether it is CE, future or PE, the time
+[3:01] frame will be 5 minutes.
+[3:03] This is your strategy to short.
+[3:07] Both are there. But for selling, we will use 5 minutes and for
+[3:11] buying, 15 minutes.
+[3:12] So for now, we learn the selling concept. In 5 minutes, we will
+[3:16] plan for selling.
+[3:17] We will talk about both. How to buy and how to sell.
+[3:20] But for selling, 5 minutes.
+[3:22] So it's been 5 minutes. As the concept name is 5 PM, we have
+[3:26] to put it in 5 PM.
+[3:28] We have to put a normal candlestick pattern.
+[3:34] These two things are clear. After that, how will the entry be?
+[3:37] The entry will be simple.
+[3:40] The color doesn't matter.
+[3:42] The candle should be closed above 5 minutes and the same candle
+[3:49] should not be touched.
+[3:52] That means the previous candle should not be touched for 5 minutes.
+[3:56] This is my condition.
+[3:57] The color of the candle can be green or red. It doesn't matter.
+[4:01] But it should be closed above 5 PM and the same candle should
+[4:05] not be touched.
+[4:07] When you see the graph, you will understand.
+[4:09] Write the rule. The candle should be closed above 5 minutes.
+[4:12] That means the low should not be touched.
+[4:14] The candle that does not touch the low will be an alert candle.
+[4:17] It's not a confirmation. It's an alert candle.
+[4:20] If this low breaks, we will trade.
+[4:23] Going forward, imagine there are two conditions.
+[4:25] Either another candle is made above and there is no break in
+[4:28] the low.
+[4:29] If there is another candle above, that means it is again an alert
+[4:32] candle.
+[4:33] Because the low of this candle has not been touched yet.
+[4:35] So this is also an alert candle.
+[4:37] If we follow the same, from where it breaks, we will take the
+[4:41] trade.
+[4:42] The same candle high will be our SL.
+[4:44] It will be the last swing or the same candle high will be our
+[4:46] SL.
+[4:47] And our entry is done.
+[4:49] According to the stop loss, your minimum target is 1 is to 3.
+[4:53] I am not even telling 1 is to 2. Your target will be minimum
+[4:56] 1 is to 3.
+[4:57] Because we are talking about trend change.
+[5:00] If you follow this candle like this,
+[5:03] you can never miss a 90% or more trend reversal.
+[5:09] Like today, there was a reversal in the upper market.
+[5:12] It was not missed. Yesterday, there was a rally of 1000 points.
+[5:14] All these will never be missed. These are the setups.
+[5:16] So this is the rule of entry.
+[5:19] Now we go to the charts.
+[5:20] It will be easy for people to understand.
+[5:22] After seeing the charts, you will understand.
+[5:23] In fact, if you don't understand anything,
+[5:25] this video is available for free on YouTube.
+[5:27] Watch as much as you want.
+[5:28] Make notes. You will understand the whole concept.
+[5:30] Let's repeat it again. First, we put it in this.
+[5:33] This is the average. This is the simple moving average.
+[5:36] I do it in this.
+[5:37] And as I said the average period is 5.
+[5:40] So I plotted it here.
+[5:42] I change the color of this a little.
+[5:45] You can do this easily in your Demat account,
+[5:48] whichever is with your broker.
+[5:51] So you can see the exponential moving average in the indicators.
+[5:54] Correct. So I am changing the color so that you can see it on
+[5:56] the screen.
+[5:57] I am making it black.
+[5:59] So this is the only condition.
+[6:01] So I have plotted 5 PMA here.
+[6:04] The line you see here is the line of 5 PMA.
+[6:07] As we were talking, the candle should be closed on it.
+[6:10] And the same candle should not be low-touching 5 PMA.
+[6:13] In this case, it is a 5-minute chart.
+[6:15] You can see 5 PMA here.
+[6:17] We are lucky.
+[6:18] If we see the first candle, it has given a closing on 5 PMA.
+[6:22] But it is low-touching.
+[6:23] That means it is not our alert candle.
+[6:25] If we see the second candle, it has given a closing on 5 PMA.
+[6:30] And its low is not touching 5 PMA.
+[6:33] This is our alert candle.
+[6:35] I am saying alert candle because as I was saying,
+[6:37] a candle is made on 5 PMA and it is not low-touching.
+[6:40] But chances are the next candle is also made and its low is not
+[6:43] touching.
+[6:44] We have to go to the next candle because we are seeing the price
+[6:46] deviation.
+[6:47] We are getting a good entry and the market is going up.
+[6:50] We will follow it.
+[6:51] If you see here, near the top,
+[6:55] is the low of this candle touching 5 PMA?
+[6:58] The answer is no.
+[6:59] Has it closed above 5 PMA?
+[7:02] Yes, it has closed.
+[7:03] And this is our alert candle for now.
+[7:06] Correct?
+[7:07] If you hold it, another candle would have been made above.
+[7:10] So our alert candle is low.
+[7:11] Because our alert candle is being made until the low is not broken.
+[7:15] That means this alert candle is made.
+[7:16] The time it will break the candle, we will immediately take a
+[7:19] trade.
+[7:20] Correct?
+[7:21] In this case, our entry will be somewhere around this candle.
+[7:28] 1, 2, 3, 4.
+[7:30] Entry on the fourth candle.
+[7:32] The low of the third candle, we will keep as an entry price.
+[7:35] Our SL will be here.
+[7:36] Higher than the previous candle.
+[7:38] Correct.
+[7:39] That means the day high will be our SL on the same day.
+[7:41] Day high.
+[7:42] Day high in the sense, swing.
+[7:43] What will happen?
+[7:44] Generally, if we have got something here, we cannot keep the
+[7:46] day high SL.
+[7:47] We can keep the high SL of the same alert candle.
+[7:50] Correct?
+[7:51] If you hold this, the bank gift is 30-40 rupees SL, then we can
+[7:54] keep.
+[7:55] If we are getting SL of 10 rupees, then we will see the nearest,
+[7:58] we can keep the minimum of 30-40 rupees SL.
+[8:00] So in this case, it happened here.
+[8:01] And the minimum you have to see is the target of 1 is to 3.
+[8:04] Your SL here, entry here, SL here.
+[8:06] Its 1 is to 3 is somewhere around this level.
+[8:09] But it has been found 1 is to 4 or 5 and it is still continuing,
+[8:12] it is going sideways.
+[8:13] Correct?
+[8:14] This is one trade.
+[8:15] I hope you understood this point.
+[8:17] Now I am telling you what is your accuracy.
+[8:19] If nothing is there, then accuracy is 60-70%.
+[8:22] Why I am not saying much, let's imagine it is 55% or 50% also.
+[8:26] It is still very good because the minimum risk to reward you
+[8:29] have to maintain 1 is to 3.
+[8:31] Minimum.
+[8:32] If it is big, then it is found.
+[8:33] Because whenever the trend has to change, you get it.
+[8:36] And after this, if you see on today's date, SL is a little hit.
+[8:39] Because my SL design is that even if I take the market frequently,
+[8:42] but I need a bigger target.
+[8:44] So that I can stay in the market.
+[8:47] If you see here, this was a trade which was profitable.
+[8:50] Imagine it is missed.
+[8:51] After that we will find a little more.
+[8:53] And if you see here, all the candles are touching here.
+[8:57] Here we got 1 candle where it is not touching.
+[9:00] If you see the same, candle to candle, 1 is to 1 profit is also
+[9:03] found here, according to scalping.
+[9:05] But we need minimum 1 is to 3.
+[9:07] So here 1 SL is found.
+[9:08] And you cannot compare this SL and this profit.
+[9:11] This is almost a small candle of 10 or 20 rupees.
+[9:14] After that, if we go further, you have found 1 SL at this level.
+[9:18] And here 1 is to 2 is also found.
+[9:20] So on today's date, 3 trades are found.
+[9:22] Almost 1 is to 2.
+[9:23] On today's date, you got 3 trades here.
+[9:27] 2 of the 3 trades were profitable.
+[9:29] And 1 SL was found, which is very fine.
+[9:31] But you will never miss the trend of the downside.
+[9:34] Because what happens, whenever the trend is given in the downside,
+[9:36] imagine how the trend works.
+[9:38] The market goes down, a pullback comes from somewhere.
+[9:41] Whenever the pullback comes, it will reverse, you will get entry
+[9:43] here.
+[9:44] So this is the concept, trend will not be missed by the selling
+[9:47] side.
+[9:48] And the traders who miss the selling side, they do not earn a
+[9:50] lot of money.
+[9:51] Because in selling, there is a very fast move.
+[9:53] Correct.
+[9:54] So for that, we will not miss the selling market in this concept.
+[9:57] I hope this point is clear to you.
+[10:02] I am clear and people have understood the concept of selling.
+[10:06] We can move towards buying.
+[10:08] There is only one point, SL hits frequently. 240 0:10:09,000 --> 0:10:02,000 If you have any doubt, you can ask.
+[10:11] Keep this point in mind.
+[10:12] But you are looking at the target.
+[10:13] Don't worry about it.
+[10:14] But if you are sorting something at all time high or high, then
+[10:19] it is a different profit.
+[10:21] This trend is always around the high of the market.
+[10:25] Imagine the market is going up and the trend is changing from
+[10:26] the top.
+[10:27] Here it is giving you a trade.
+[10:29] Definitely.
+[10:30] Whenever you want to capture high, you will get this point.
+[10:35] And if you capture high, then the profits are huge.
+[10:37] The name is good.
+[10:38] Roller coaster trend.
+[10:39] You can say.
+[10:40] It is becoming a roller coaster.
+[10:42] Correct.
+[10:43] So, let's do one thing.
+[10:44] The buying setup is the same for 15 minutes.
+[10:47] Let's talk about buying.
+[10:49] Let's talk about it.
+[10:50] Let's go.
+[10:51] So, let me change the time frame first.
+[10:53] I want to tell you that the market was a strong rally yesterday.
+[11:00] Why am I telling you?
+[11:01] Because you should understand the concept of both sides.
+[11:03] First thing, if we see where we got the trade, it is around 5
+[11:06] PM.
+[11:07] We got a trade here.
+[11:08] It is a purely SL trade.
+[11:10] Because we got a trade here.
+[11:12] After that, we didn't get a trade here.
+[11:14] We got a trade at this level.
+[11:16] It is a SL.
+[11:17] But if you notice one point, SL is a single candle.
+[11:20] It is a 30-40 rupee SL.
+[11:22] We didn't get a trade here.
+[11:23] We got a trade somewhere around here.
+[11:25] And according to this, we got 1 is to 3.
+[11:27] It is around 600 to 300.
+[11:29] 300 points.
+[11:30] And here we have given 30-40 rupees.
+[11:33] Now, in the trend, because the market went to 1200-1500 points,
+[11:36] still we have a profit in the trade.
+[11:39] Correct.
+[11:40] So, we have to write a rule.
+[11:41] But you have to go out on SL.
+[11:42] We have to go out on SL.
+[11:43] Because what is happening is that the price is going up.
+[11:46] We are waiting for the trend change.
+[11:48] If you don't take out the SL here,
+[11:50] then the profit will be stuck here.
+[11:52] It is useless.
+[11:53] So, we will keep re-entering.
+[11:54] And how many times we have to re-enter?
+[11:56] Not more than 3 times a day.
+[11:57] Because our rickshaw board is 3 times.
+[11:59] So, this is it.
+[12:00] If 3 SLs are sold in a day, then you close it.
+[12:02] Next day.
+[12:03] If 3 SLs are sold, then you will get a big profit next day.
+[12:06] Why?
+[12:07] Because today the market has gone up continuously.
+[12:08] SL is sold.
+[12:09] Today or tomorrow it will go around.
+[12:11] If this trend goes around 50%, 10%, 20%,
+[12:15] still you are going to sell at the top.
+[12:17] In a little price deviation.
+[12:18] So, profits are huge.
+[12:19] This is our setup for selling in 5-minute charts.
+[12:23] Now we go to the buying setup in 15 minutes.
+[12:26] Let's change the time here.
+[12:31] 15 minutes.
+[12:32] Correct.
+[12:33] Now you must be thinking that you missed the buying market of
+[12:36] yesterday.
+[12:37] Don't worry about it.
+[12:38] There are all things.
+[12:39] Because what is the buying market generally?
+[12:41] The buying market is a little slow.
+[12:43] Everyone knows this.
+[12:44] It is slow.
+[12:45] There is volatility.
+[12:46] For this, I have changed the time frame and kept it 15 minutes.
+[12:49] The concept remains the same.
+[12:51] There are some changes.
+[12:52] The time frame will be 15 minutes.
+[12:54] The AMA will be in 5 PM.
+[12:56] And what you have to do is,
+[12:57] Like its closing was going up.
+[13:00] In 5 PM, you have to close it below the candle.
+[13:03] It is running in 5 PM.
+[13:04] The candle should be closed below it.
+[13:06] And its high should not be touched in 5 PM.
+[13:09] That's the rule.
+[13:10] Its high should not be touched above 5 minute AMA.
+[13:13] Closing should be below it.
+[13:14] What was happening on the selling side?
+[13:15] It was closing above and its low was not being touched.
+[13:18] Here, the high should not be touched.
+[13:22] And the closing should be below it.
+[13:23] In this case, you can see that the first 15 minute candle of
+[13:26] yesterday is open below it.
+[13:28] It is not touching high in 5 PM.
+[13:30] That means it is an alert candle for us.
+[13:32] Correct?
+[13:33] Has it crossed the next candle?
+[13:35] Yes, it has crossed.
+[13:36] It is an entry for us.
+[13:37] You may be asking that the stop loss is very big.
+[13:40] 110% stop loss is big.
+[13:42] So what you can do is,
+[13:43] You can put a stop loss around the candle which has broken.
+[13:46] Because, as I said, if the stop loss is 100-200 points,
+[13:50] We have to bring it in 40-50 rupees because we have to earn a
+[13:52] profit of 100-200 rupees.
+[13:53] Minimum.
+[13:54] Correct?
+[13:55] I have understood this.
+[13:56] If the candle is small,
+[13:57] We will put a stop loss below it.
+[13:59] And you can see the target.
+[14:01] You have got the target continuously up to here.
+[14:03] There is no second entry.
+[14:05] And from here,
+[14:06] From 40,600 to 41,400,
+[14:09] It will be of 5800 points.
+[14:10] Will we trail here or what?
+[14:11] Because we have not talked about the SL yet.
+[14:13] Correct.
+[14:14] Our minimum target is 1 is to 3.
+[14:16] So after 3, we can book a partial profit and leave.
+[14:18] We can leave or we can trail.
+[14:20] But trail becomes a little subjective.
+[14:22] Some people do parallel trail.
+[14:24] If 1 is to 1 comes,
+[14:25] We will bring it on cost.
+[14:26] If 1 is to 2 comes,
+[14:27] We will bring it on 1 is to 1.
+[14:28] But what I do is,
+[14:29] I take it candle wise.
+[14:30] Like this market went up.
+[14:32] It is breaking from here.
+[14:33] This much of candle is made green.
+[14:35] Where should I take it?
+[14:37] At least, if there is a price action of this kind,
+[14:40] I should take it here.
+[14:41] I understand.
+[14:42] But when the trend is clear,
+[14:43] Why should I take it here?
+[14:44] There is no point here.
+[14:45] Where should I take it?
+[14:46] Like we bought here today.
+[14:48] And we got profit till here.
+[14:50] So where should I take it?
+[14:51] Correct.
+[14:52] So till the trend is going on,
+[14:53] We have to follow.
+[14:54] But you will learn this.
+[14:55] Don't worry about it.
+[14:56] How will the profit come?
+[14:57] If more,
+[14:58] See, the first point is,
+[14:59] We should get profit.
+[15:00] Profit is coming.
+[15:01] How will it come more?
+[15:02] You will learn that.
+[15:03] By trailing slowly.
+[15:04] So we got 1 is to 3.
+[15:06] You understand this point.
+[15:08] Some people must be having doubts.
+[15:09] Sir,
+[15:10] If our buying trade is executed,
+[15:13] Can we execute the sale?
+[15:14] It completely depends on you.
+[15:16] Because here you have to take 3 trades.
+[15:18] Here 3 trades,
+[15:19] So total 6 trades will be there.
+[15:20] If you want to take this much,
+[15:21] Then you can do.
+[15:22] But you don't get this much trade.
+[15:23] Don't worry about it.
+[15:24] You will hardly get 3 or 4 trades.
+[15:26] You can plan the buying side as well as the selling side.
+[15:28] This is best for those people,
+[15:29] Who by default think of themselves as a buyer or a seller.
+[15:32] That I want to buy in the market.
+[15:35] So you won't miss this.
+[15:36] You have to sell,
+[15:37] You won't miss this.
+[15:38] You can play around a little.
+[15:39] If you are using one quantity for buying,
+[15:42] You can use two quantities for this.
+[15:43] Because in selling,
+[15:44] You get a little fast profit.
+[15:45] That is interesting.
+[15:46] So you can play around a little.
+[15:47] But you get a good profit with both.
+[15:50] In this previous case also,
+[15:51] The market has not gone anywhere.
+[15:53] But we have activated selling somewhere here.
+[15:55] It went sideways in the whole day.
+[15:57] And if you see today,
+[15:58] According to 15 minutes,
+[16:00] Your trade has been executed somewhere here.
+[16:02] Don't you think?
+[16:03] The market has reversed a little from here.
+[16:05] At least it is above this.
+[16:06] We have sold at the top,
+[16:08] And bought at the bottom.
+[16:09] What could be better than this?
+[16:11] So this is very good for those people,
+[16:14] Who plan for big profits.
+[16:16] They wait a little when the setup is made.
+[16:18] And for big profits.
+[16:19] And if you use this for a month,
+[16:22] Then only you will come to know that
+[16:23] Targets are very huge.
+[16:24] It can be in stop loss too.
+[16:25] One or two frequent hits.
+[16:26] But you won't even be afraid to pay 30-40 rupees for stop loss.
+[16:29] So you have the same.
+[16:30] If you want to buy an option,
+[16:32] You can go to ATM here.
+[16:34] If you know how to properly manage the ASL,
+[16:37] Then you can go to the ATM.
+[16:39] Similar case of short also.
+[16:41] If you want to sell the option,
+[16:43] Then definitely,
+[16:44] Imagine if you want to sell the option here,
+[16:46] Then you can sell at 41,800 or at the money,
+[16:49] Or slightly above the ATM.
+[16:52] But the targets remain the same.
+[16:53] If there is a future,
+[16:54] Then we will sell in net to net.
+[16:56] So let's go to another important point.
+[16:58] Those who like to trade in stocks,
+[17:00] This setup works very well there too.
+[17:02] But you have to learn some nuggets.
+[17:04] I will tell you in some important points.
+[17:06] Because what happens is,
+[17:07] There are only two indexes in which we trade.
+[17:09] If there are many stocks in the stock,
+[17:11] Then people go a little wrong.
+[17:13] Because there is no liquidity in every stock.
+[17:15] There is no intraday trade in every stock.
+[17:16] First thing,
+[17:17] We have to take care of liquidity.
+[17:19] Like Maruti is made here.
+[17:20] We will trade here.
+[17:21] You got the turnaround here.
+[17:23] You got the turnaround in 1 is to 2 or 1 is to 3.
+[17:25] But what will work better than this?
+[17:27] Keep one point in mind.
+[17:29] New goes in stocks.
+[17:31] Correct.
+[17:32] Whenever news comes,
+[17:34] Sometimes the market opens a gap up.
+[17:36] News comes and suddenly it goes up and comes down.
+[17:38] Why does this happen?
+[17:39] Because the news was not sustainable.
+[17:41] Or people have already bought from the previous time.
+[17:44] After the news comes,
+[17:45] There is no opportunity for buying.
+[17:47] Here we buy a return.
+[17:48] And then it gets stuck.
+[17:50] Then you get a very good trade from here.
+[17:52] That means,
+[17:53] If you have got some news in the liquidity stock,
+[17:56] And the gap has opened there.
+[17:58] We can try it once or twice.
+[18:00] If you have tried it once,
+[18:01] If it didn't work, then it's okay.
+[18:02] But if it works,
+[18:03] It will give you a killing money.
+[18:05] You can get a big profit.
+[18:06] If I show you an example,
+[18:07] Because we can't go back after 30 days.
+[18:09] Why can't we go?
+[18:11] Because it has a limitation.
+[18:13] You remember HDFC bank and HDFC.
+[18:15] Almost 2-3 days ago,
+[18:17] There was a news of it.
+[18:19] You will remember this.
+[18:21] See the candle length.
+[18:23] If you see in the daily candle,
+[18:25] It has given you a big profit in positional.
+[18:27] If you close it,
+[18:29] It has become an alert candle.
+[18:30] If you close it,
+[18:31] If you trade below it,
+[18:32] It has given you a big profit.
+[18:33] But the same thing has happened in intraday.
+[18:35] Why has it happened in intraday?
+[18:36] Because the price deviation is 100%.
+[18:38] You must have sorted it at this level in intraday.
+[18:41] So this money you cannot compare with 3 or 4 stop loss.
+[18:44] We will let it go.
+[18:46] Because many people make mistakes.
+[18:48] If you are saying that the market will crash today,
+[18:50] You are correct.
+[18:51] If not today, then tomorrow the market will crash.
+[18:53] But what have we done?
+[18:55] If the market will crash,
+[18:56] Then it should come in my portfolio.
+[18:58] I am giving small stop loss and following it.
+[19:00] I should catch the crash.
+[19:02] 100%
+[19:03] Because the money you can make in crash is very huge.
+[19:06] Especially for the trader, not for the investor.
+[19:08] Investors wait for long term rally.
+[19:10] In short term,
+[19:12] You cannot wait for this much money in selling.
+[19:14] You cannot wait for this much money in buying.
+[19:16] You have to do pure investing.
+[19:18] But you should not miss this money.
+[19:20] What you did not miss here,
+[19:22] You will get many examples here,
+[19:24] Which give a very good profit.
+[19:25] I hope you understood this point.
+[19:27] If there is a news stock,
+[19:29] And if there is no profit in the stock,
+[19:31] If there is news, then it will go up.
+[19:33] Then it will be dumped.
+[19:34] Then it will run better.
+[19:35] This point was an additional point.
+[19:37] Thank you for watching.

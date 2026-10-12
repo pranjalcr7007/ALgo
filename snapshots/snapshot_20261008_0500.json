@@ -1,0 +1,110 @@
+{
+  "layer1": {
+    "score": null,
+    "metrics": {
+      "CBOE VIX": {
+        "score": null,
+        "value": null
+      },
+      "S&P 500 Chg%": {
+        "score": null,
+        "value": null
+      },
+      "DXY": {
+        "score": null,
+        "value": null
+      },
+      "US 10Y Yield": {
+        "score": null,
+        "value": null
+      },
+      "Asian Markets": {
+        "score": null,
+        "value": null
+      }
+    }
+  },
+  "layer2": {
+    "score": 1.0,
+    "metrics": {
+      "India VIX": {
+        "score": null,
+        "value": null
+      },
+      "FII/DII Flow": {
+        "score": null,
+        "value": "unknown"
+      },
+      "A/D Ratio": {
+        "score": 1,
+        "value": 0.0
+      },
+      "Nifty Change%": {
+        "score": null,
+        "value": null
+      }
+    }
+  },
+  "layer3": {
+    "score": null,
+    "metrics": {
+      "PCR": {
+        "score": null,
+        "value": null
+      },
+      "OI Wall Spread": {
+        "score": null,
+        "value": "N/A"
+      }
+    }
+  },
+  "layer4": {
+    "score": null,
+    "metrics": {
+      "Gold Chg%": {
+        "score": null,
+        "value": null
+      },
+      "Crude Chg%": {
+        "score": null,
+        "value": null
+      },
+      "USD/INR": {
+        "score": null,
+        "value": null
+      },
+      "LiquidBees Chg": {
+        "score": null,
+        "value": null
+      }
+    }
+  },
+  "layer5": {
+    "score": null,
+    "metrics": {
+      "Overall Sentiment": {
+        "score": null,
+        "value": "0% bull / 0% bear"
+      },
+      "Articles Scored": {
+        "score": null,
+        "value": 0
+      },
+      "Model Used": {
+        "score": null,
+        "value": "VADER"
+      }
+    }
+  },
+  "composite": 1.0,
+  "signal": {
+    "label": "\ud83d\udd34 STAY OUT / HEDGE",
+    "color": "#FF4444",
+    "action": "Risk-off. Square off speculative positions. Hold cash or hedge. Wait for VIX to normalize."
+  },
+  "panic": {
+    "triggered": false,
+    "reasons": []
+  },
+  "timestamp_collected": "2026-10-08T05:00:03.462660"
+}

@@ -1,0 +1,5 @@
+[
+  {"name":"read_me","arguments":{}},
+  {"name":"search_stocks","arguments":{"query":"LOWVOLIETF","limit":3}},
+  {"name":"search_stocks","arguments":{"query":"HAL","limit":3}}
+]

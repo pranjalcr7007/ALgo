@@ -1,0 +1,67 @@
+{
+  "retrieved_date": "2026-10-05",
+  "method": "Equal-weight arithmetic mean of leverage per unique funded symbol. Exclude leverage <= 1, unavailable entries and margin >= 100 percent. Leverage = 100 / client margin percent, or broker multiplier. ETF and other securities included in all-symbol mean. Equity proxy uses INE ISIN prefix. Samco ISIN mapped by symbol from other brokers; 10 remain unclassified.",
+  "common_equity_count": 952,
+  "brokers": {
+    "Zerodha": {
+      "funded_symbols": 1478,
+      "average_all": 3.0806975278993747,
+      "median_all": 3.024803387779794,
+      "equity_count": 1367,
+      "average_equity": 3.0150817785961257,
+      "common_equity_average": 3.199455418978438,
+      "symbols_4x_plus": 135,
+      "symbols_5x": 36
+    },
+    "Dhan": {
+      "funded_symbols": 1658,
+      "average_all": 3.142207209779067,
+      "median_all": 3.0003000300030003,
+      "equity_count": 1383,
+      "average_equity": 2.917983247130174,
+      "common_equity_average": 3.1736184697344676,
+      "symbols_4x_plus": 302,
+      "symbols_5x": 141
+    },
+    "Rupeezy": {
+      "funded_symbols": 2184,
+      "average_all": 3.2444597069597068,
+      "median_all": 3.02,
+      "equity_count": 1850,
+      "average_equity": 3.062318918918919,
+      "common_equity_average": 3.330514705882353,
+      "symbols_4x_plus": 330,
+      "symbols_5x": 200
+    },
+    "Samco": {
+      "funded_symbols": 1709,
+      "average_all": 3.1908474479583484,
+      "median_all": 3.054367745876603,
+      "equity_count": 1447,
+      "average_equity": 3.0036110483306038,
+      "common_equity_average": 3.1078640827268322,
+      "symbols_4x_plus": 124,
+      "symbols_5x": 123
+    },
+    "Upstox": {
+      "funded_symbols": 1402,
+      "average_all": 3.322943717329785,
+      "median_all": 2.8620576671035387,
+      "equity_count": 1072,
+      "average_equity": 3.0668191721971967,
+      "common_equity_average": 3.106623674280606,
+      "symbols_4x_plus": 230,
+      "symbols_5x": 162
+    },
+    "FYERS": {
+      "funded_symbols": 1654,
+      "average_all": 2.7824667472793227,
+      "median_all": 2.8,
+      "equity_count": 1474,
+      "average_equity": 2.642944369063772,
+      "common_equity_average": 2.8718487394957983,
+      "symbols_4x_plus": 77,
+      "symbols_5x": 76
+    }
+  }
+}

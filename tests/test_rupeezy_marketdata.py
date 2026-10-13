@@ -7,6 +7,18 @@ import pytest
 from nifty_strategy.rupeezy_marketdata import (TickSink, download_history, month_windows,
     parse_history, safe_ticker, ensure_space, audit_history, cash_instruments)
 from nifty_strategy.rupeezy_readonly import BrokerCheckError, RupeezyReadOnly
+from nifty_strategy.rupeezy_marketdata import feed_failure_category
+
+
+@pytest.mark.parametrize('reason,category',[
+    ('HTTP 403 auth_token=SECRET','feed_authentication_rejected'),
+    ('TLS certificate verify failed SECRET','tls_verification_failed'),
+    ('HTTP upgrade failed SECRET','websocket_upgrade_rejected'),
+    ('connection timed out SECRET','feed_connection_timeout'),
+    ('unrecognized private broker text SECRET','feed_connection_failed'),
+])
+def test_feed_failures_never_expose_broker_reason(reason,category):
+    assert feed_failure_category(reason)==category
 
 
 def test_cache_only_verified_identity_private_and_no_secret(tmp_path):

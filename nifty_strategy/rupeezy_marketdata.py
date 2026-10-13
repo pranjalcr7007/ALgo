@@ -304,6 +304,19 @@ class TickSink:
             latency_caveat='Broker timestamps have second resolution; age includes staleness and clock skew, not wire latency.')
 
 
+def feed_failure_category(reason):
+    text=str(reason).lower()
+    if 'certificate' in text or 'tls' in text or 'ssl' in text:
+        return 'tls_verification_failed'
+    if '401' in text or '403' in text or 'unauthorized' in text or 'forbidden' in text:
+        return 'feed_authentication_rejected'
+    if 'upgrade' in text or 'handshake' in text or 'http' in text:
+        return 'websocket_upgrade_rejected'
+    if 'timeout' in text or 'timed out' in text:
+        return 'feed_connection_timeout'
+    return 'feed_connection_failed'
+
+
 def collect_live(client, instruments, root, duration=60, master_cache=None, consumer=None, heartbeat=None, reserve_bytes=1024**3):
     if not 1 <= len(instruments) <= 1000:
         raise BrokerCheckError('live_subscription_count_outside_limits')
@@ -323,7 +336,8 @@ def collect_live(client, instruments, root, duration=60, master_cache=None, cons
     feed = VortexFeed(access_token=client._token, debug=False, instruments=manager, reconnect_max_tries=3)
     runtime_events = queue.Queue(maxsize=4096)
     sink = TickSink(root, instruments, observer=runtime_events.put_nowait if consumer else None,reserve_bytes=reserve_bytes)
-    state = dict(opened=False, reconnects=0, errors=0, subscriptions=0, closing=False, close_code=None)
+    state = dict(opened=False, reconnects=0, errors=0, subscriptions=0, closing=False, close_code=None,
+        failure_category=None)
     def opened(ws):
         if state['opened']:
             return
@@ -338,6 +352,7 @@ def collect_live(client, instruments, root, duration=60, master_cache=None, cons
     def error(_ws, _code, _reason):
         if not state['closing']:
             state['errors'] += 1
+            state['failure_category']=feed_failure_category(_reason)
     def reconnect(_ws, _attempt):
         state['reconnects'] += 1
     feed.on_open = opened
@@ -349,6 +364,8 @@ def collect_live(client, instruments, root, duration=60, master_cache=None, cons
                 reactor.callLater(0, reactor.stop)
         else:
             state['errors'] += 1
+            if not state['failure_category']:
+                state['failure_category']=feed_failure_category(_reason)
             sink.error = 'feed_disconnected_reconciliation_required'
             sink.halt.set()
     feed.on_close = closed

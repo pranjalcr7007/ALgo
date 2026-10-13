@@ -79,6 +79,7 @@ def main():
         out=root/pd.Timestamp.now(tz='Asia/Kolkata').strftime('%Y%m%d-%H%M%S-%f')
         out.mkdir(parents=True,mode=0o700)
         quotes={}
+        rejected=dict(missing_price_bands=0,invalid_book=0,stale_quote=0)
         last_write=0
         with RuntimeLease(root,'live-shadow') as lease:
             lease.update(status='observing')
@@ -87,12 +88,17 @@ def main():
                 symbol=tickers[row['ticker']]
                 spec=specs[symbol]
                 now=pd.Timestamp.now(tz='Asia/Kolkata')
+                if not row.get('dpr_low') or not row.get('dpr_high'):
+                    rejected['missing_price_bands']+=1
+                    return
                 try:
                     book=quote_from_tick(row,symbol,price_band_scale=spec['price_band_scale'])
                     book.validate()
                     if not 0<=(now-pd.Timestamp(book.updated_at)).total_seconds()<=2:
+                        rejected['stale_quote']+=1
                         return
                 except (ValueError,KeyError,TypeError):
+                    rejected['invalid_book']+=1
                     return
                 quotes[symbol]=dict(asdict(book),as_of=book.updated_at,token=spec['token'],exchange=spec['exchange'],
                     tick_inr=spec['tick_inr'],price_band_scale=spec['price_band_scale'],ask_quantity=book.ask_quantity)
@@ -102,9 +108,12 @@ def main():
                     lease.update(last_valid_quote_at=book.updated_at)
             result=collect_live(client,instruments,out,args.duration,out/'master.csv',consumer=consume,
                 reserve_bytes=LIVE_CACHE_RESERVE_BYTES)
-        print(json.dumps(dict(status=result['status'],broker_mutations_sent=0,quotes=len(quotes),
+        status=result['status'] if quotes else 'no_executable_quotes'
+        print(json.dumps(dict(status=status,feed_status=result['status'],
+            failure_category=result.get('failure_category'),rejected_ticks=rejected,
+            broker_mutations_sent=0,quotes=len(quotes),
             snapshot=review['quote_file'],duration_seconds=args.duration),indent=2))
-        return 0
+        return 0 if quotes and result['status'] in {'captured','captured_shutdown_unconfirmed'} else 2
     except (BrokerCheckError,ValueError,OSError,KeyError,TypeError):
         print('Read-only quote bridge stopped: private inputs, reviewed units or broker schema unavailable. No orders sent.')
         return 2

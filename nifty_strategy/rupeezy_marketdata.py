@@ -14,6 +14,7 @@ import time
 
 import numpy as np
 import pandas as pd
+import certifi
 
 from .rupeezy_readonly import BrokerCheckError
 
@@ -322,6 +323,8 @@ def collect_live(client, instruments, root, duration=60, master_cache=None, cons
         raise BrokerCheckError('live_subscription_count_outside_limits')
     if os.environ.get('VORTEX_FEED_BASE_URL') not in (None, 'wss://wire.rupeezy.in/ws'):
         raise BrokerCheckError('untrusted_feed_endpoint_override')
+    # OpenSSL's default CA location can be absent in portable Python on macOS.
+    os.environ.setdefault('SSL_CERT_FILE',certifi.where())
     from vortex_api.vortex_feed import VortexFeed
     from vortex_api.instruments import InstrumentManager
     from twisted.internet import reactor

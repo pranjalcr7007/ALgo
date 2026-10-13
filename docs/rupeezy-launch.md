@@ -144,6 +144,21 @@ stops new entries while allowing owned protective and exit handling.
 
 ## Verification
 
+### 13 October Market-Hours Attempt
+
+The copied environment referenced a Homebrew Python installation absent on this
+Mac. It was preserved as `.venv.previous-mac-20261013` and a fresh local Python
+3.12 environment installed from the project's declared dependencies, including
+the Rupeezy SDK. SDK imports and dependency consistency checks passed.
+
+The bounded read-only launcher stopped at `saved_broker_session`; a separate
+read-only session request returned HTTP 401. No strategy cycle completed and no
+broker mutations were sent. A fresh operator login is required to resume live
+feed observations; this attempt does not establish market-hours readiness.
+
+Startup status now records `failure_stage` and `error_type`, never private
+exception messages. Nine focused launcher/CLI tests passed after this change.
+
 Focused offline checks cover the partial-data entry path, source integrity,
 future/stale bars, ETF subset ranking and exits, order specifications, quote
 units, partial fills, unique native-child recovery, mismatched GTT acknowledgement,

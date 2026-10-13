@@ -101,23 +101,28 @@ def main():
     stop=threading.Event()
     for name in (signal.SIGINT,signal.SIGTERM):signal.signal(name,lambda *_:stop.set())
     cycles=0
+    stage='configuration'
     try:
         config=json.loads((ROOT/'config/rupeezy-production.json').read_text())
         if config.get('live_enabled') is not False or config.get('mode')!='paper':
             raise ValueError('Live order routing must remain disabled')
+        stage='review_and_instruments'
         review=private_object(args.review)
         calendar_data=private_object(review['calendar_file'])
         if calendar_data.get('verified') is not True:
             raise ValueError('Reviewed primary-source calendar required')
         calendar=SessionCalendar(calendar_data['sessions'],source=calendar_data['source'])
         specs=private_object(review['instrument_file'])
+        stage='saved_broker_session'
         app,secret,_=load_settings(ROOT/'runtime/rupeezy/login.local.json')
         client=RupeezyReadOnly(secret)
         client.restore_session(ROOT/'runtime/rupeezy/session.local.json',app)
+        stage='journal_and_strategy'
         book=LiveOrderJournal(ROOT/'runtime/rupeezy/live/owned-orders.sqlite3',fingerprint(client),config)
         engine=LiveSignalEngine(config,ROOT/config['signal_config'],calendar,load_quarters(QUARTERS))
         stocks=pd.read_csv(UNIVERSE).symbol.astype(str).tolist()
         partial=args.data_policy=='available'
+        stage='historical_warmup'
         warmed=warm_signal_cache(engine,stocks,args.manifest.parent,pd.Timestamp.now(tz='Asia/Kolkata'),
             allow_partial=partial)
         print(f'Prepared historical aggregates for {warmed}/{len(stocks)} stocks; live coverage still checked separately.',flush=True)
@@ -137,6 +142,7 @@ def main():
         halted=lambda:stop.is_set() or args.entry_halt_file.exists()
         executor=None
         if args.execute:
+            stage='operator_arming'
             if review.get('network_permissions_reviewed') is not True or review.get('mtf_terms_reviewed') is not True:
                 raise ValueError('Account network/MTF operator review required')
             arm_operator(config,book.account)
@@ -153,10 +159,12 @@ def main():
         # Read-only reconciliation also writes ownership state, so it must not
         # race an armed service or an individually reviewed operator request.
         lease_root=ROOT/'runtime/rupeezy'
+        stage='runtime_lease'
         with RuntimeLease(lease_root,'operator-live' if args.execute else 'live-shadow') as lease:
             lease.update(status='observing')
             while not stop.is_set() and time.monotonic()<deadline:
                 lease.update(status='observing')
+                stage='service_cycle'
                 report=service.cycle(client,now=current())
                 cycles+=1
                 atomic_json(root/'status.local.json',{**report,'cycles':cycles})
@@ -165,6 +173,7 @@ def main():
             if executor:
                 drain_until=time.monotonic()+30
                 while time.monotonic()<drain_until:
+                    stage='shutdown_drain'
                     report=service.cycle(client,now=current(),draining=True)
                     cycles+=1
                     atomic_json(root/'status.local.json',{**report,'cycles':cycles,'shutdown_draining':True})
@@ -174,15 +183,17 @@ def main():
             broker_mutations_sent=executor.attempts if executor else 0,report=str(root/'status.local.json'),
             warning='Stopping does not close positions or cancel verified protective GTTs; inspect remaining broker orders.')))
         return 0
-    except (BrokerCheckError,ValueError,OSError,KeyError,TypeError):
+    except (BrokerCheckError,ValueError,OSError,KeyError,TypeError) as exc:
         attempts=executor.attempts if executor else 0
         atomic_json(root/'status.local.json',dict(status='supervised_service_blocked',cycles=cycles,
             as_of=pd.Timestamp.now(tz='Asia/Kolkata').isoformat(),broker_mutations_sent=attempts,
-            entry_permission=False,blockers=['reviewed_inputs_saved_session_or_source_schema_unavailable']))
-        print('Service stopped: inputs, session or broker reconciliation failed. Inspect the durable journal before restarting.')
+            entry_permission=False,failure_stage=stage,error_type=type(exc).__name__,
+            blockers=['reviewed_inputs_saved_session_or_source_schema_unavailable']))
+        print(f'Service stopped at {stage} ({type(exc).__name__}). No private exception details logged.')
         return 2
     finally:
         if book:book.close()
+        if client:client.close()
         if client:client.close()
 
 

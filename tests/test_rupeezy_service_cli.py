@@ -1,4 +1,5 @@
 import sys
+import json
 
 import pytest
 
@@ -29,3 +30,20 @@ def test_arming_is_not_available_to_noninteractive_process(monkeypatch):
     monkeypatch.setattr(sys.stdin,'isatty',lambda:False)
     with pytest.raises(ValueError,match='interactive'):
         cli.arm_operator(CONFIG,ACCOUNT,input_fn=lambda _:pytest.fail('No prompt'))
+
+
+def test_startup_failure_records_stage_without_private_exception(monkeypatch,tmp_path,capsys):
+    monkeypatch.setattr(sys,'argv',['rupeezy_service.py','--once'])
+    monkeypatch.setattr(cli,'ROOT',tmp_path)
+    config=tmp_path/'config'
+    config.mkdir()
+    (config/'rupeezy-production.json').write_text(json.dumps({'live_enabled':False,'mode':'paper'}))
+    def fail_review(*args):
+        raise ValueError('PRIVATE_TOKEN_DO_NOT_LOG')
+    monkeypatch.setattr(cli,'private_object',fail_review)
+    assert cli.main()==2
+    report=json.loads((tmp_path/'runtime/rupeezy/service/status.local.json').read_text())
+    assert report['failure_stage']=='review_and_instruments'
+    assert report['error_type']=='ValueError'
+    assert report['broker_mutations_sent']==0
+    assert 'PRIVATE_TOKEN_DO_NOT_LOG' not in json.dumps(report)+capsys.readouterr().out

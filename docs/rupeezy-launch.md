@@ -159,6 +159,40 @@ feed observations; this attempt does not establish market-hours readiness.
 Startup status now records `failure_stage` and `error_type`, never private
 exception messages. Nine focused launcher/CLI tests passed after this change.
 
+### 13 October Refreshed-Session Observation
+
+After the operator supplied a fresh callback, authentication succeeded and the
+owner-only saved session was refreshed. The portable OpenSSL trust-store issue
+was resolved by selecting the installed certifi CA bundle when no explicit
+`SSL_CERT_FILE` is configured. TLS verification remains enabled.
+
+The two-minute full-universe observation subscribed to 542 instruments, received
+and stored 18,854 ticks covering all 542, and recorded zero dropped, malformed
+or unknown-instrument ticks. The close handshake completed normally. Broker
+timestamp age was approximately 0.58 seconds median and 1.02 seconds at p95;
+these figures include timestamp granularity and clock skew, not wire latency.
+
+The read-only service completed six cycles with 500 usable stock sources and
+32 ETF sources. It generated five ETF rotation candidates for the morning's
+execution time; these must not be treated as fresh midday entry instructions.
+Per-symbol data gaps remained excluded under the available-data policy.
+
+All observed full-feed DPR fields were zero. The REST full quote samples for
+RELIANCE and NIFTYBEES did not include DPR fields. Consequently the quote bridge
+published no executable books. This is a real order-preparation blocker, not
+an authentication or strategy-scanning failure. Current exchange/broker price
+bands must be obtained with verified identity, date and units; no arbitrary
+percentage bands or fabricated DPR values were introduced.
+
+The bridge now distinguishes feed capture from executable-quote readiness and
+counts missing-band, invalid-book and stale-quote rejections. It returns failure
+when no executable quotes were produced. Forty-one focused market-data,
+quote-adapter and launcher tests passed. No real orders, GTTs or cancellations
+were sent. This run does not establish real fill/protection acceptance.
+
+The broker describes price-range validation in its
+[order rejection guidance](https://support.rupeezy.in/support/solutions/articles/21000004875-why-do-orders-get-rejected-).
+
 Focused offline checks cover the partial-data entry path, source integrity,
 future/stale bars, ETF subset ranking and exits, order specifications, quote
 units, partial fills, unique native-child recovery, mismatched GTT acknowledgement,

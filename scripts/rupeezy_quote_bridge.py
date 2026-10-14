@@ -18,6 +18,7 @@ from nifty_strategy.rupeezy_events import quote_from_tick
 from nifty_strategy.rupeezy_marketdata import collect_live
 from nifty_strategy.rupeezy_readonly import BrokerCheckError,RupeezyReadOnly,load_settings
 from nifty_strategy.runtime_supervisor import RuntimeLease
+from nifty_strategy.quote_policy import BOUNDED_LIMIT_POLICY,book_values
 from scripts.rupeezy_live import private_object
 
 
@@ -51,6 +52,7 @@ def main():
     client=None
     try:
         review=private_object(args.review)
+        allow_missing_bands=review.get('missing_price_bands_policy')==BOUNDED_LIMIT_POLICY
         quote_path=Path(review['quote_file'])
         if quote_path.is_symlink() or not quote_path.resolve().is_relative_to(ROOT/'runtime/rupeezy/quote-bridge'):
             raise ValueError('Isolated private quote snapshot required')
@@ -80,28 +82,39 @@ def main():
         out.mkdir(parents=True,mode=0o700)
         quotes={}
         rejected=dict(missing_price_bands=0,invalid_book=0,stale_quote=0)
+        fallback_ticks=0
         last_write=0
         with RuntimeLease(root,'live-shadow') as lease:
             lease.update(status='observing')
             def consume(row):
-                nonlocal last_write
+                nonlocal last_write,fallback_ticks
                 symbol=tickers[row['ticker']]
                 spec=specs[symbol]
                 now=pd.Timestamp.now(tz='Asia/Kolkata')
-                if not row.get('dpr_low') or not row.get('dpr_high'):
+                if not allow_missing_bands and (not row.get('dpr_low') or not row.get('dpr_high')):
                     rejected['missing_price_bands']+=1
                     return
                 try:
-                    book=quote_from_tick(row,symbol,price_band_scale=spec['price_band_scale'])
-                    book.validate()
+                    book=quote_from_tick(row,symbol,price_band_scale=spec['price_band_scale'],
+                        allow_missing_price_bands=allow_missing_bands)
+                    book.validate(allow_missing_price_bands=allow_missing_bands)
                     if not 0<=(now-pd.Timestamp(book.updated_at)).total_seconds()<=2:
                         rejected['stale_quote']+=1
                         return
                 except (ValueError,KeyError,TypeError):
                     rejected['invalid_book']+=1
                     return
-                quotes[symbol]=dict(asdict(book),as_of=book.updated_at,token=spec['token'],exchange=spec['exchange'],
-                    tick_inr=spec['tick_inr'],price_band_scale=spec['price_band_scale'],ask_quantity=book.ask_quantity)
+                quote=dict(asdict(book),as_of=book.updated_at,token=spec['token'],exchange=spec['exchange'],
+                    tick_inr=spec['tick_inr'],price_band_scale=spec['price_band_scale'],ask_quantity=book.ask_quantity,
+                    quote_source='rupeezy_full_websocket',
+                    price_band_status='not_provided_by_broker' if book.band_low is None else 'broker_provided',
+                    price_band_policy=BOUNDED_LIMIT_POLICY if book.band_low is None else 'broker_provided')
+                try:book_values(quote)
+                except (ValueError,KeyError,TypeError):
+                    rejected['invalid_book']+=1
+                    return
+                if book.band_low is None:fallback_ticks+=1
+                quotes[symbol]=quote
                 if time.monotonic()-last_write>=.1:
                     publish(review['quote_file'],account,quotes,now=now.isoformat())
                     last_write=time.monotonic()
@@ -112,6 +125,7 @@ def main():
         print(json.dumps(dict(status=status,feed_status=result['status'],
             failure_category=result.get('failure_category'),rejected_ticks=rejected,
             broker_mutations_sent=0,quotes=len(quotes),
+            bounded_limit_fallback_ticks=fallback_ticks,
             snapshot=review['quote_file'],duration_seconds=args.duration),indent=2))
         return 0 if quotes and result['status'] in {'captured','captured_shutdown_unconfirmed'} else 2
     except (BrokerCheckError,ValueError,OSError,KeyError,TypeError):

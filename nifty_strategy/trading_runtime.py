@@ -22,16 +22,23 @@ class BookQuote:
     cumulative_volume: int
     updated_at: str
     observed_at: str
-    band_low: float
-    band_high: float
+    band_low: float | None
+    band_high: float | None
 
-    def validate(self):
+    def validate(self,*,allow_missing_price_bands=False):
         age = (stamp(self.observed_at)-stamp(self.updated_at)).total_seconds()
         if not 0 <= age <= 2:
             raise ValueError('Stale or future quote')
-        if any(not math.isfinite(v) for v in (self.bid,self.ask,self.band_low,self.band_high)):
+        if any(not math.isfinite(v) for v in (self.bid,self.ask)):
             raise ValueError('Nonfinite book')
-        if not 0 < self.band_low <= self.bid <= self.ask <= self.band_high:
+        if not 0<self.bid<=self.ask:
+            raise ValueError('Invalid executable book')
+        if self.band_low is None and self.band_high is None:
+            if not allow_missing_price_bands:
+                raise ValueError('Price bands required unless explicitly broker-enforced')
+        elif (self.band_low is None or self.band_high is None
+                or any(not math.isfinite(v) for v in (self.band_low,self.band_high))
+                or not 0<self.band_low<=self.bid<=self.ask<=self.band_high):
             raise ValueError('Invalid book or price bands')
         if any(type(v) is not int or v < 0 for v in (self.bid_quantity,self.ask_quantity,self.cumulative_volume)):
             raise ValueError('Invalid depth/volume')

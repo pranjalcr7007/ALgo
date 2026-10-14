@@ -8,6 +8,7 @@ import pandas as pd
 
 from .execution import decimal
 from .live_signals import stamp
+from .quote_policy import book_values,check_regular_limit,check_protective_limits
 
 
 def fee_reserve(finance):
@@ -89,9 +90,7 @@ def reconciled_finances(journal,context,*,now):
         mark=context['quotes'].get(p['symbol'])
         if not mark or not 0<=(when-stamp(mark['as_of'])).total_seconds()<=2:
             raise ValueError('All account marks must be current for sizing NAV')
-        low,bid,ask,high=[decimal(mark[k]) for k in ('band_low','bid','ask','band_high')]
-        if not 0<low<=bid<=ask<=high:
-            raise ValueError('All account marks need valid current books and bands')
+        low,bid,ask,high=book_values(mark)
         marks[p['symbol']]=(bid+ask)/2
     if finance.get('cash_balance') is None or finance.get('loan_principal') is None:
         raise ValueError('Actual cash and principal required; neither may be inferred from available funds')
@@ -124,9 +123,7 @@ def ledger_finances(journal,context,*,now):
         quote=context['quotes'].get(symbol)
         if not quote or not 0<=(stamp(now)-stamp(quote['as_of'])).total_seconds()<=2:
             raise ValueError('Fresh marks for every account holding required')
-        low,bid,ask,high=[decimal(quote[k]) for k in ('band_low','bid','ask','band_high')]
-        if not 0<low<=bid<=ask<=high:
-            raise ValueError('Valid executable account marks required')
+        low,bid,ask,high=book_values(quote)
         marks[symbol]=(bid+ask)/2
     reserve=fee_reserve(finance)
     nav=decimal(finance['net_cash_before_charges'])-reserve+sum(
@@ -187,10 +184,10 @@ def check_request(action,journal,context,*,calendar,now):
     quote=context['quotes'].get(symbol)
     if not quote or not 0<=(when-stamp(quote['as_of'])).total_seconds()<=2:
         raise ValueError('Fresh executable quote required')
-    bid,ask=decimal(quote['bid']),decimal(quote['ask'])
-    if not 0<decimal(quote['band_low'])<=bid<=ask<=decimal(quote['band_high']):
-        raise ValueError('Reviewed current book and price bands required')
+    low,bid,ask,high=book_values(quote)
+    spec=action['metadata']['spec']
     if action['kind']=='protect':
+        check_protective_limits(request,spec)
         if not owned or request['stoploss']['quantity']!=owned['quantity']:
             raise ValueError('Protection quantity differs from owned real fills')
         if not decimal(request['stoploss']['trigger_price'])<bid<=ask<decimal(request['profit']['trigger_price']):
@@ -200,6 +197,7 @@ def check_request(action,journal,context,*,calendar,now):
         if pending:
             raise ValueError('Competing exit exists')
     elif action['kind']=='exit':
+        check_regular_limit(request,quote,spec)
         journal.exit_quantity(action['position_id'],request['quantity'],action_id=action['id'])
     else:
         if not 0<=(when-stamp(context['protection_as_of'])).total_seconds()<=10:
@@ -209,8 +207,7 @@ def check_request(action,journal,context,*,calendar,now):
                     or p['id'] not in context.get('verified_protected_positions',[])):
                 raise ValueError('Real filled swing quantity is not protected')
         price=decimal(request['price'])
-        if not decimal(quote['band_low'])<=price<=decimal(quote['band_high']):
-            raise ValueError('Order limit outside current price bands')
+        check_regular_limit(request,quote,spec)
         spread=(ask-bid)/((ask+bid)/2)
         depth=quote.get('ask_quantity')
         volume=quote.get('cumulative_volume')
@@ -267,5 +264,7 @@ def check_request(action,journal,context,*,calendar,now):
         reservation=dict(margin=str(margin),fee=str(fee))
     return dict(account=journal.account,as_of=context['as_of'],safe_to_dispatch=True,
         reservation=reservation,
+        circuit_limits_verified=low is not None,
+        price_band_policy=quote.get('price_band_policy','broker_provided'),
         finance_source='broker_statement_not_paper_nav' if action['kind']=='entry' else None,
         fees_estimated=balances['fees_estimated'] if action['kind']=='entry' else False)

@@ -135,14 +135,22 @@ def audit_broker(client):
     return result
 
 
-def quote_from_tick(row,symbol,*,price_band_scale=None):
+def quote_from_tick(row,symbol,*,price_band_scale=None,allow_missing_price_bands=False):
     if price_band_scale is None or not math.isfinite(price_band_scale) or price_band_scale<=0:
         raise ValueError('Price-band encoding must be independently verified')
     depth = json.loads(row['depth_json'])
     bid,ask = depth['buy'][0],depth['sell'][0]
-    low,high=row['dpr_low']*price_band_scale,row['dpr_high']*price_band_scale
-    if not all(math.isfinite(v) for v in (low,high,bid['price'],ask['price'])) or not 0<low<=bid['price']<=ask['price']<=high:
-        raise ValueError('Broker price-band units disagree with the executable book')
+    raw_low,raw_high=row.get('dpr_low'),row.get('dpr_high')
+    if raw_low in (None,0) and raw_high in (None,0):
+        if not allow_missing_price_bands or isinstance(raw_low,bool) or isinstance(raw_high,bool):
+            raise ValueError('Broker circuit limits unavailable')
+        low=high=None
+    else:
+        if raw_low is None or raw_high is None or isinstance(raw_low,bool) or isinstance(raw_high,bool):
+            raise ValueError('Partial or malformed broker circuit limits')
+        low,high=raw_low*price_band_scale,raw_high*price_band_scale
+        if not all(math.isfinite(v) for v in (low,high,bid['price'],ask['price'])) or not 0<low<=bid['price']<=ask['price']<=high:
+            raise ValueError('Broker price-band units disagree with the executable book')
     observed = pd.Timestamp(row['received_unix_ns'],unit='ns',tz='UTC').tz_convert('Asia/Kolkata')
     updated = pd.Timestamp(row['last_update_time'],unit='s',tz='UTC').tz_convert('Asia/Kolkata')
     return BookQuote(symbol,bid['price'],ask['price'],bid['quantity'],ask['quantity'],row['volume'],

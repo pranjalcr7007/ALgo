@@ -23,6 +23,7 @@ from nifty_strategy.operator_workflow import regular_payload
 from nifty_strategy.rupeezy_readonly import BrokerCheckError,RupeezyReadOnly,load_settings,margin_payload,numeric_fields
 from nifty_strategy.rupeezy_events import InstrumentQuoteUnavailable
 from nifty_strategy.runtime_supervisor import RuntimeLease
+from nifty_strategy.quote_policy import book_values
 from scripts.rupeezy_preflight import private_json
 
 
@@ -161,6 +162,9 @@ def load_live_quotes(path,account,instruments,*,now):
             raise InstrumentQuoteUnavailable('Quote and reviewed instrument identity/units disagree')
         if not 0<=(stamp(now)-stamp(quote['as_of'])).total_seconds()<=2:
             raise InstrumentQuoteUnavailable('Websocket quote stale or future-dated')
+        try:book_values(quote)
+        except (ValueError,KeyError,TypeError,DecimalException):
+            raise InstrumentQuoteUnavailable('Invalid executable quote or missing-band policy') from None
         output[symbol]=quote
     return output
 

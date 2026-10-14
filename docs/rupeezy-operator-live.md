@@ -158,6 +158,12 @@ pretending that missing REST bands are usable. References:
 [broker live-feed documentation](https://vortex.rupeezy.in/docs/latest/feed/) and
 [backoffice report documentation](https://vortex.rupeezy.in/docs/latest/reports/).
 
+Update, 14 October 2026: the operator approved a bounded limit-order fallback
+for optional DPR fields absent from both quote feeds. Missing limits remain
+explicitly unknown, with broker/exchange enforcement instead of invented bands.
+See [the fallback rules](rupeezy-quote-band-fallback.md). Freshness, identity,
+tick, spread, depth, sizing and protection requirements remain in force.
+
 After input verification, run a separate read-only supervised quote process.
 Watch the intended security and every account holding used for NAV marks:
 

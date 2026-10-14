@@ -185,7 +185,9 @@ def check_request(action,journal,context,*,calendar,now):
     if not quote or not 0<=(when-stamp(quote['as_of'])).total_seconds()<=2:
         raise ValueError('Fresh executable quote required')
     low,bid,ask,high=book_values(quote)
-    spec=action['metadata']['spec']
+    spec=owned['spec'] if action['kind']=='protect' and owned else action['metadata'].get('spec')
+    if not spec:
+        raise ValueError('Owned reviewed instrument required for bounded requests')
     if action['kind']=='protect':
         check_protective_limits(request,spec)
         if not owned or request['stoploss']['quantity']!=owned['quantity']:

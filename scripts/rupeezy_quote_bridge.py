@@ -38,6 +38,21 @@ def publish(path,account,quotes,*,now):
         Path(name).unlink(missing_ok=True)
 
 
+def executable_quote(row,symbol,spec,*,now,allow_missing_bands=False):
+    book=quote_from_tick(row,symbol,price_band_scale=spec['price_band_scale'],
+        allow_missing_price_bands=allow_missing_bands)
+    book.validate(allow_missing_price_bands=allow_missing_bands)
+    if not 0<=(pd.Timestamp(now)-pd.Timestamp(book.updated_at)).total_seconds()<=2:
+        raise ValueError('stale_quote')
+    quote=dict(asdict(book),as_of=book.updated_at,token=spec['token'],exchange=spec['exchange'],
+        tick_inr=spec['tick_inr'],price_band_scale=spec['price_band_scale'],
+        quote_source='rupeezy_full_websocket',
+        price_band_status='not_provided_by_broker' if book.band_low is None else 'broker_provided',
+        price_band_policy=BOUNDED_LIMIT_POLICY if book.band_low is None else 'broker_provided')
+    book_values(quote)
+    return quote
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--symbols',nargs='+',help='Defaults to all prepared stock and ETF specifications')
@@ -95,30 +110,17 @@ def main():
                     rejected['missing_price_bands']+=1
                     return
                 try:
-                    book=quote_from_tick(row,symbol,price_band_scale=spec['price_band_scale'],
-                        allow_missing_price_bands=allow_missing_bands)
-                    book.validate(allow_missing_price_bands=allow_missing_bands)
-                    if not 0<=(now-pd.Timestamp(book.updated_at)).total_seconds()<=2:
-                        rejected['stale_quote']+=1
-                        return
-                except (ValueError,KeyError,TypeError):
-                    rejected['invalid_book']+=1
+                    quote=executable_quote(row,symbol,spec,now=now,allow_missing_bands=allow_missing_bands)
+                except (ValueError,KeyError,TypeError) as exc:
+                    category='stale_quote' if str(exc)=='stale_quote' else 'invalid_book'
+                    rejected[category]+=1
                     return
-                quote=dict(asdict(book),as_of=book.updated_at,token=spec['token'],exchange=spec['exchange'],
-                    tick_inr=spec['tick_inr'],price_band_scale=spec['price_band_scale'],ask_quantity=book.ask_quantity,
-                    quote_source='rupeezy_full_websocket',
-                    price_band_status='not_provided_by_broker' if book.band_low is None else 'broker_provided',
-                    price_band_policy=BOUNDED_LIMIT_POLICY if book.band_low is None else 'broker_provided')
-                try:book_values(quote)
-                except (ValueError,KeyError,TypeError):
-                    rejected['invalid_book']+=1
-                    return
-                if book.band_low is None:fallback_ticks+=1
+                if quote['band_low'] is None:fallback_ticks+=1
                 quotes[symbol]=quote
                 if time.monotonic()-last_write>=.1:
                     publish(review['quote_file'],account,quotes,now=now.isoformat())
                     last_write=time.monotonic()
-                    lease.update(last_valid_quote_at=book.updated_at)
+                    lease.update(last_valid_quote_at=quote['as_of'])
             result=collect_live(client,instruments,out,args.duration,out/'master.csv',consumer=consume,
                 reserve_bytes=LIVE_CACHE_RESERVE_BYTES)
         status=result['status'] if quotes else 'no_executable_quotes'

@@ -48,6 +48,13 @@ Stopping does not close broker positions or remove verified protective GTTs.
 No orders are sent by tests or recorded-packet validation. Do not interpret a
 passing code test as proof that the next live service cycle can trade.
 
+Validation on 14 October: 290 focused tests passed; 295 recorded market packets
+across 213 symbols passed at their original receipt times. A separate 15-second
+read-only websocket probe accepted 21 fallback ticks and produced valid quotes
+for two of three requested symbols; one invalid book was rejected. Its snapshot
+was isolated under `runtime/rupeezy/quote-bridge/fallback-validation`, not
+published to the armed service's production quote file. Broker orders sent: 0.
+
 ## Restore Strict Behavior
 
 Remove `missing_price_bands_policy` from the private review file (or set it to

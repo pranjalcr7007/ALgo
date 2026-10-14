@@ -36,13 +36,13 @@ def check_regular_limit(request,quote,spec):
     tick=decimal(spec['tick_inr'])
     if tick<=0 or price<=0 or price%tick:
         raise ValueError('Positive tick-aligned limit required')
+    if (request.get('variety')!='RL' or decimal(request.get('trigger_price',0))!=0
+            or request.get('transaction_type') not in {'BUY','SELL'}):
+        raise ValueError('Ordinary requests must remain limit orders')
     if low is not None:
         if not low<=price<=high:
             raise ValueError('Order limit outside current price bands')
         return
-    if (request.get('variety')!='RL' or decimal(request.get('trigger_price',0))!=0
-            or request.get('transaction_type') not in {'BUY','SELL'}):
-        raise ValueError('Missing circuit limits permit ordinary limit orders only')
     if not bid<=price<=ask:
         raise ValueError('Missing-band order limit must stay inside the fresh bid/ask envelope')
 

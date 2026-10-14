@@ -1,5 +1,6 @@
 """Read-only full websocket books for separately operator-reviewed requests."""
 from dataclasses import asdict
+from decimal import DecimalException
 import argparse
 import json
 import os
@@ -92,7 +93,7 @@ def main():
         client=RupeezyReadOnly(secret)
         client.restore_session(args.session_file,app)
         account=fingerprint(client)
-        root=ROOT/'runtime/rupeezy/quote-bridge'
+        root=quote_path.parent
         out=root/pd.Timestamp.now(tz='Asia/Kolkata').strftime('%Y%m%d-%H%M%S-%f')
         out.mkdir(parents=True,mode=0o700)
         quotes={}
@@ -111,7 +112,7 @@ def main():
                     return
                 try:
                     quote=executable_quote(row,symbol,spec,now=now,allow_missing_bands=allow_missing_bands)
-                except (ValueError,KeyError,TypeError) as exc:
+                except (ValueError,KeyError,TypeError,DecimalException) as exc:
                     category='stale_quote' if str(exc)=='stale_quote' else 'invalid_book'
                     rejected[category]+=1
                     return

@@ -110,7 +110,7 @@ class QuotedPaperBroker:
                 self.ledger.confirm_protection_cancelled(p['id'],p['acknowledged_protection'])
 
     def on_quote(self,quote):
-        quote.validate()
+        quote.validate(allow_missing_price_bands=self.runtime.allow_missing_price_bands)
         when=stamp(quote.observed_at)
         if quote.symbol in self.runtime.quotes and stamp(quote.updated_at)<stamp(self.runtime.quotes[quote.symbol].updated_at):
             raise ValueError('Out-of-order paper quote')

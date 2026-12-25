@@ -46,11 +46,14 @@ class BookQuote:
 
 
 class TradingRuntime:
-    def __init__(self, ledger, engine, instruments, margin_estimator, risk_guard=None):
+    def __init__(self, ledger, engine, instruments, margin_estimator, risk_guard=None, *,
+                 allow_missing_price_bands=False):
         self.ledger, self.engine, self.instruments, self.margin_estimator = ledger,engine,instruments,margin_estimator
         self.quotes = {}
         self.errors = []
         self.risk_guard = risk_guard
+        # Paper only: without broker circuit limits, orders must stay inside the bid/ask.
+        self.allow_missing_price_bands = allow_missing_price_bands
         self.ledger.db.execute('CREATE TABLE IF NOT EXISTS rt_signals (id TEXT PRIMARY KEY,payload TEXT NOT NULL,state TEXT NOT NULL)')
         self.ledger.db.commit()
 
@@ -76,9 +79,9 @@ class TradingRuntime:
             if signal:
                 self.queue(signal)
 
-    def on_daily(self, frames, asof, availability):
+    def on_daily(self, frames, asof, availability, *, allow_partial=False):
         positions = self.ledger.positions()
-        for signal in self.engine.etfs(frames,asof,positions,availability=availability):
+        for signal in self.engine.etfs(frames,asof,positions,availability=availability,allow_partial=allow_partial):
             self.queue(signal)
         with self.ledger.db:
             self.ledger.db.execute('BEGIN IMMEDIATE')
@@ -95,7 +98,7 @@ class TradingRuntime:
             self.ledger.db.execute('UPDATE rt_signals SET state=? WHERE id=?',(state,signal_id))
 
     def on_quote(self, quote):
-        quote.validate()
+        quote.validate(allow_missing_price_bands=self.allow_missing_price_bands)
         if quote.symbol in self.quotes and stamp(quote.updated_at)<stamp(self.quotes[quote.symbol].updated_at):
             raise ValueError('Out-of-order quote')
         self.quotes[quote.symbol] = quote
@@ -119,7 +122,7 @@ class TradingRuntime:
             if candidate_quote is None:
                 continue
             try:
-                candidate_quote.validate()
+                candidate_quote.validate(allow_missing_price_bands=self.allow_missing_price_bands)
                 if (stamp(quote.observed_at)-stamp(candidate_quote.updated_at)).total_seconds()>2:
                     continue
                 intent = self._route(signal,candidate_quote)
@@ -192,11 +195,13 @@ class TradingRuntime:
             quantity = position['quantity']
         if quantity<1:
             raise ValueError('No executable quantity after shared-risk/funding/liquidity limits')
-        book = Quote(quote.bid,quote.ask,quote.validate(),quote.ask_quantity if signal['side']=='BUY' else quote.bid_quantity,
+        age = quote.validate(allow_missing_price_bands=self.allow_missing_price_bands)
+        low, high = (quote.bid,quote.ask) if quote.band_low is None else (quote.band_low,quote.band_high)
+        book = Quote(quote.bid,quote.ask,age,quote.ask_quantity if signal['side']=='BUY' else quote.bid_quantity,
             quote.cumulative_volume)
         price,quantity = execution_child(signal['side'].lower(),book,mid,signal.get('signal_close',mid),
             spec['tick_inr'],spec['lot_size'],quantity,entry_volume_cap=quantity if signal['side']=='BUY' else None,
-            band_low=quote.band_low,band_high=quote.band_high)
+            band_low=low,band_high=high)
         if signal['side']=='BUY':
             exact = self.margin_estimator(signal['symbol'],product,quantity,float(price),quote.observed_at)
             if exact.get('verified') is not True or not 0 <= (now-stamp(exact['as_of'])).total_seconds()<=2:

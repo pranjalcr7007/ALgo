@@ -226,7 +226,8 @@ def download_history(client, instruments, root, start, end, max_requests=20, ret
 
 class TickSink:
     """No disk I/O on the websocket thread; explicit backpressure failure."""
-    def __init__(self, root, instruments, capacity=4096, observer=None, reserve_bytes=1024**3):
+    def __init__(self, root, instruments, capacity=4096, observer=None, reserve_bytes=1024**3, persist=True):
+        self.persist = persist
         self.root = Path(root)
         self.reserve_bytes = reserve_bytes
         ensure_space(self.root,self.reserve_bytes)
@@ -234,7 +235,7 @@ class TickSink:
         self.queue = queue.Queue(maxsize=capacity)
         self.halt = threading.Event()
         self.done = threading.Event()
-        self.counts = dict(received=0, written=0, dropped=0, unknown_instruments=0, malformed=0)
+        self.counts = dict(received=0, written=0, dropped=0, delivered=0, unknown_instruments=0, malformed=0)
         self.parse_ms = deque(maxlen=10000)
         self.queue_ms = deque(maxlen=10000)
         self.source_age_s = deque(maxlen=10000)
@@ -283,7 +284,9 @@ class TickSink:
                 try:
                     row = self.queue.get(timeout=.2)
                     self.queue_ms.append((time.perf_counter_ns() - row.pop('enqueue_perf_ns')) / 1e6)
-                    batch.append(row)
+                    self.counts['delivered'] += 1
+                    if self.persist:
+                        batch.append(row)
                 except queue.Empty:
                     pass
                 if batch and (len(batch) >= 2000 or time.monotonic() - flushed >= 2 or self.done.is_set()):
@@ -318,7 +321,7 @@ def feed_failure_category(reason):
     return 'feed_connection_failed'
 
 
-def collect_live(client, instruments, root, duration=60, master_cache=None, consumer=None, heartbeat=None, reserve_bytes=1024**3):
+def collect_live(client, instruments, root, duration=60, master_cache=None, consumer=None, heartbeat=None, reserve_bytes=1024**3, persist=True):
     if not 1 <= len(instruments) <= 1000:
         raise BrokerCheckError('live_subscription_count_outside_limits')
     if os.environ.get('VORTEX_FEED_BASE_URL') not in (None, 'wss://wire.rupeezy.in/ws'):
@@ -338,7 +341,7 @@ def collect_live(client, instruments, root, duration=60, master_cache=None, cons
     manager.load()
     feed = VortexFeed(access_token=client._token, debug=False, instruments=manager, reconnect_max_tries=3)
     runtime_events = queue.Queue(maxsize=4096)
-    sink = TickSink(root, instruments, observer=runtime_events.put_nowait if consumer else None,reserve_bytes=reserve_bytes)
+    sink = TickSink(root, instruments, observer=runtime_events.put_nowait if consumer else None,reserve_bytes=reserve_bytes,persist=persist)
     state = dict(opened=False, reconnects=0, errors=0, subscriptions=0, closing=False, close_code=None,
         failure_category=None)
     def opened(ws):
@@ -412,6 +415,6 @@ def collect_live(client, instruments, root, duration=60, master_cache=None, cons
         shutdown_handshake_confirmed=state['close_code'] == 1000,
         prices_changing_latency_certified=False, orders_sent=0,
         status=('captured' if state['close_code'] == 1000 else 'captured_shutdown_unconfirmed')
-            if sink.counts['written'] and not sink.error and not state['errors'] else 'connectivity_only_or_failed')
+            if sink.counts['written' if persist else 'delivered'] and not sink.error and not state['errors'] else 'connectivity_only_or_failed')
     write_json(Path(root) / 'summary.json', result)
     return result

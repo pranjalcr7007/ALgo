@@ -1,0 +1,342 @@
+from concurrent.futures import Future
+import json
+from pathlib import Path
+import time
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from nifty_strategy.execution import ExecutionLedger
+from nifty_strategy.live_market_data import LiveMarketCache
+from nifty_strategy.live_signals import LiveSignalEngine, SessionCalendar, decision
+from nifty_strategy.paper_broker import QuotedPaperBroker
+from nifty_strategy.paper_session import (MinuteBars, PaperMargins, PaperSession, ScannerProcess, SessionLog, SwingScanner,
+    bars_frame, daily_report, read_log, record_daily_nav)
+from nifty_strategy.rupeezy_readonly import BrokerCheckError
+from nifty_strategy.trading_runtime import TradingRuntime
+import nifty_strategy.paper_session as module
+import scripts.rupeezy_paper as runner
+
+ROOT = Path(__file__).resolve().parents[1]
+DAY = pd.Timestamp('2026-10-08', tz='Asia/Kolkata')
+CONFIG = json.loads((ROOT/'config/rupeezy-production.json').read_text())
+CALENDAR = SessionCalendar([str(d.date()) for d in pd.bdate_range('2026-05-01', '2026-10-30')], source='synthetic')
+SPEC = dict(verified=True, exchange='NSE_EQ', series='EQ', instrument_name='EQUITIES', isin='TESTISIN', token=1,
+    tick_inr=.05, lot_size=1, fee_reserve_inr=500, price_band_scale=.01, ticker='NSE:TEST')
+
+
+def at(text):
+    return pd.Timestamp(f'2026-10-08 {text}', tz='Asia/Kolkata')
+
+
+def tick(when, price=100., volume=1_000_000, depth=20_000, **extra):
+    return dict(last_trade_price=price, volume=volume, last_trade_time=int(when.timestamp()),
+        last_update_time=int(when.timestamp()), received_unix_ns=when.value, dpr_low=0, dpr_high=0,
+        depth_json=json.dumps(dict(buy=[dict(price=price-.05, quantity=depth)], sell=[dict(price=price, quantity=depth)])), **extra)
+
+
+class FakeScanner:
+    def __init__(self):
+        self.updates, self.scans, self.outbox = [], [], [('ready', dict(issues={}))]
+    def bars(self, updates): self.updates.append(updates)
+    def scan(self, asof, positions): self.scans.append(asof)
+    def poll(self):
+        output, self.outbox = self.outbox, []
+        return output
+
+
+class Now:
+    def submit(self, function, *arguments):
+        job = Future()
+        try: job.set_result(function(*arguments))
+        except Exception as exc: job.set_exception(exc)
+        return job
+    def shutdown(self, **_): pass
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    holder = dict(now=at('09:00:00'))
+    class Clock(pd.Timestamp):
+        @classmethod
+        def now(cls, tz=None): return holder['now']
+    monkeypatch.setattr(module.pd, 'Timestamp', Clock)
+    return holder
+
+
+def build(tmp_path, *, started='09:00:00', estimate=lambda symbol, price: .25, etfs=lambda day: ({}, {}), symbols=('TEST',)):
+    ledger = ExecutionLedger(tmp_path/'paper.sqlite3', CONFIG)
+    ledger.reconcile_paper()
+    engine = LiveSignalEngine(CONFIG, ROOT/CONFIG['signal_config'], CALENDAR)
+    margins = PaperMargins(estimate, executor=Now())
+    rt = TradingRuntime(ledger, engine, {s: SPEC for s in symbols}, margins, allow_missing_price_bands=True)
+    log = SessionLog(tmp_path/'log.jsonl')
+    scanner = FakeScanner()
+    paper = PaperSession(rt, QuotedPaperBroker(rt), scanner, margins, log, connected_at=at(started), load_etfs=etfs)
+    return paper, scanner
+
+
+def send(paper, clock, when, **changes):
+    clock['now'] = when
+    paper.on_tick('TEST', tick(when, **changes))
+    paper.on_clock(when)
+
+
+def buy(when):
+    return decision('swing', 'TEST', 'BUY', 'test', when, CALENDAR, signal_close=100., median_volume=100000., support=None)
+
+
+def result(signals, asof):
+    return ('scan', dict(asof=asof.isoformat(), checked=1, seconds=1., candidates=[], skipped={}, errors={}, signals=signals))
+
+
+def events(tmp_path, name):
+    return [e for e in read_log(tmp_path/'log.jsonl') if e['event'] == name]
+
+
+def test_minutes_use_cumulative_volume_and_publish_only_after_the_minute():
+    bars = MinuteBars(CALENDAR, connected_at=at('09:00:00'))
+    for when, price, volume in [('09:15:01', 100, 50), ('09:15:30', 103, 80), ('09:15:59', 101, 90), ('09:16:02', 102, 95)]:
+        bars.tick('TEST', tick(at(when), price, volume))
+    assert bars.flush(at('09:16:01')) == {}
+    minute = int(at('09:15:00').timestamp())
+    assert bars.flush(at('09:16:02')) == {'TEST': [(minute, 100., 103., 100., 101., 90.)]}
+    bars.tick('TEST', tick(at('09:15:58'), 999, 96))
+    assert bars.counts['late'] == 1
+    assert bars.flush(at('09:17:02'))['TEST'][0][1:] == (102., 102., 102., 102., 5.)
+
+
+def test_a_late_connection_omits_the_partly_seen_minute():
+    bars = MinuteBars(CALENDAR, connected_at=at('10:00:20'))
+    bars.tick('TEST', tick(at('10:00:25'), 100, 5000))
+    bars.tick('TEST', tick(at('10:00:40'), 101, 5100))
+    bars.tick('TEST', tick(at('10:01:05'), 102, 5250))
+    assert bars.flush(at('10:01:02')) == {}
+    assert bars.flush(at('10:02:02'))['TEST'][0][-1] == 150
+
+
+def test_live_signal_buys_then_target_exit_without_broker_price_bands(tmp_path, clock):
+    paper, scanner = build(tmp_path, started='10:10:00')
+    send(paper, clock, at('10:14:58'))
+    paper.on_clock(at('10:15:01'))
+    assert scanner.scans == []
+    send(paper, clock, at('10:15:02'))
+    assert scanner.scans == [at('10:15:02')]
+    scanner.outbox.append(result([buy(at('10:15:00'))], at('10:15:02')))
+    send(paper, clock, at('10:15:04'))
+    for second in (5, 6, 7):
+        send(paper, clock, at(f'10:15:0{second}'))
+    position = paper.ledger.positions()[0]
+    assert position['quantity'] > 0 and position['protection_state'] == 'ACKNOWLEDGED'
+    for second in range(0, 30, 2):
+        send(paper, clock, at(f'11:00:{second:02d}'), price=106.5, volume=5_000_000+second)
+    assert paper.ledger.positions() == []
+    snapshot = paper.ledger.snapshot()
+    assert snapshot['live_orders_sent'] == 0 and snapshot['nav'] > 100000
+    assert snapshot['reconciliation_error'] == pytest.approx(0, abs=1e-7)
+    assert {f['side'] for f in events(tmp_path, 'fill')} == {'BUY', 'SELL'}
+
+
+def test_unavailable_margin_misses_the_entry_and_records_why(tmp_path, clock):
+    def unavailable(symbol, price): raise BrokerCheckError('broker_rejected_request')
+    paper, scanner = build(tmp_path, estimate=unavailable)
+    scanner.outbox.append(result([buy(at('10:15:00'))], at('10:15:02')))
+    for second in range(2, 34):
+        send(paper, clock, at('10:15:00')+pd.Timedelta(seconds=second))
+    assert paper.ledger.orders() == []
+    missed = events(tmp_path, 'missed_entry')
+    assert len(missed) == 1 and missed[0]['reason'] == 'Broker margin unavailable'
+
+
+def test_partial_time_exit_continues_until_the_position_is_closed(tmp_path, clock):
+    paper, scanner = build(tmp_path)
+    scanner.outbox.append(result([buy(at('10:15:00'))], at('10:15:02')))
+    for second in range(2, 9):
+        send(paper, clock, at(f'10:15:0{second}'))
+    held = paper.ledger.positions()[0]['quantity']
+    later = pd.Timestamp('2026-10-22 09:15:00', tz='Asia/Kolkata')
+    for second in range(0, 120):
+        send(paper, clock, later+pd.Timedelta(seconds=second), volume=10_000_000+second, depth=max(20, held*10//4))
+        if not paper.ledger.positions():
+            break
+    assert paper.ledger.positions() == []
+    exits = [o for o in paper.ledger.orders() if o['side'] == 'SELL']
+    assert len(exits) >= 4 and {o['reason'] for o in exits} == {'max_holding'}
+    assert sum(o['filled'] for o in exits) == held
+
+
+def test_restart_keeps_positions_and_does_not_repeat_an_old_scan(tmp_path, clock):
+    paper, scanner = build(tmp_path)
+    scanner.outbox.append(result([buy(at('10:15:00'))], at('10:15:02')))
+    for second in range(2, 9):
+        send(paper, clock, at(f'10:15:0{second}'))
+    held = paper.ledger.positions()
+    paper.ledger.close()
+    paper, scanner = build(tmp_path, started='10:20:00')
+    send(paper, clock, at('10:20:01'))
+    assert paper.ledger.positions()[0]['quantity'] == held[0]['quantity'] and scanner.scans == []
+    send(paper, clock, at('10:30:02'))
+    assert len(scanner.scans) == 1
+
+
+def test_opening_scan_runs_at_once_and_not_before_the_market_opens(tmp_path, clock):
+    paper, scanner = build(tmp_path)
+    paper.on_clock(at('09:14:59'))
+    assert scanner.scans == []
+    paper.on_clock(at('09:15:00'))
+    assert scanner.scans == [at('09:15:00')]
+
+
+def test_etf_review_waits_for_every_fund_and_runs_once(tmp_path, clock):
+    names = LiveSignalEngine(CONFIG, ROOT/CONFIG['signal_config'], CALENDAR).etf_universe
+    days = pd.bdate_range(end='2026-10-07', periods=300)
+    frames = {}
+    for n, name in enumerate(names):
+        close = 100*np.exp(np.arange(300)*(.0002+n*.00001))
+        frames[name] = pd.DataFrame(dict(date=days, open=close, high=close*1.001, low=close*.999, close=close, volume=1e7))
+    ready = {}
+    calls = []
+    def load(day):
+        calls.append(day)
+        return ready, {s: '2026-10-08T08:30:00+05:30' for s in ready}
+    paper, _ = build(tmp_path, etfs=load)
+    paper.engine.calendar.sessions = pd.DatetimeIndex(days.union(CALENDAR.sessions))
+    paper.on_clock(at('09:00:00'))
+    assert events(tmp_path, 'etf_review') == []
+    ready.update(frames)
+    paper.on_clock(at('09:00:15'))
+    paper.on_clock(at('09:00:30'))
+    assert len(events(tmp_path, 'etf_review')) == 1 and len(calls) == 2
+
+
+def history(sessions=85, volume=400_000, seed=4):
+    days = CALENDAR.sessions[CALENDAR.sessions < DAY.tz_localize(None)][-sessions:]
+    index = pd.DatetimeIndex([t for d in days for t in pd.date_range(d.tz_localize('Asia/Kolkata')+pd.Timedelta(hours=9, minutes=15), periods=375, freq='min')], name='timestamp')
+    rng = np.random.default_rng(seed)
+    close = 1000*np.exp(np.cumsum(.00003*np.sin(np.arange(len(index))/210)+rng.normal(0, .0005, len(index))))
+    opening = np.r_[close[0], close[:-1]]
+    return pd.DataFrame(dict(open=opening, high=np.maximum(opening, close)+.05, low=np.minimum(opening, close)-.05,
+        close=close, volume=float(volume)), index=index)
+
+
+def save(root, symbol, frame):
+    (root/'stocks').mkdir(parents=True, exist_ok=True)
+    frame.to_parquet(root/'stocks'/(symbol+'.parquet'))
+
+
+def make_test_scanner(root, stocks):
+    return SwingScanner(LiveSignalEngine(CONFIG, ROOT/CONFIG['signal_config'], CALENDAR), root, stocks)
+
+
+@pytest.mark.parametrize('seed', [3, 7, 18, 26])
+def test_scanner_matches_the_strategy_engine_on_streamed_candles(tmp_path, seed):
+    """The turnover shortcut and streamed candles must not change any decision."""
+    engine = LiveSignalEngine(CONFIG, ROOT/CONFIG['signal_config'], CALENDAR)
+    full = history(86, seed=seed)
+    today = full.index[-1].normalize()
+    full['volume'] = np.where(np.arange(len(full))//375 % 2, 2e6, 1000.) if seed % 2 else 2e6
+    save(tmp_path, 'AAA', full.loc[full.index < today])
+    scanner = make_test_scanner(tmp_path, ['AAA'])
+    live = full.loc[full.index >= today]
+    scanner.bars({'AAA': [(int(t.timestamp()), *map(float, row)) for t, row in zip(live.index, live.to_numpy())]})
+    found = 0
+    for k in range(1, 25):
+        when = today+pd.Timedelta(hours=9, minutes=15+15*k, seconds=2)
+        expected = engine.swing('AAA', full, when)
+        actual = scanner.scan(when, [])
+        assert actual['errors'] == {} and actual['skipped'] == {}
+        assert actual['signals'] == ([expected] if expected else [])
+        found += bool(expected)
+    assert found or seed == 3
+
+
+def test_scanner_reports_missing_history_and_holes(tmp_path):
+    good = history()
+    save(tmp_path, 'GOOD', good)
+    save(tmp_path, 'OLD', good.loc[good.index < DAY-pd.Timedelta(days=3)])
+    scanner = make_test_scanner(tmp_path, ['GOOD', 'OLD', 'NONE'])
+    report = scanner.scan(at('09:30:02'), [])
+    assert report['skipped'] == dict(OLD='previous_session_missing', NONE='history_missing') and report['checked'] == 1
+    minutes = [int(at('09:15:00').timestamp())+60*k for k in range(15)]
+    scanner.bars({'GOOD': [(m, 1., 1., 1., 1., 1.) for m in minutes if m != minutes[4]]})
+    assert 'GOOD' in scanner.incomplete(at('09:30:02'))
+    scanner.bars({'GOOD': [(minutes[4], 1., 1., 1., 1., 1.)]})
+    assert 'GOOD' not in scanner.incomplete(at('09:30:02'))
+
+
+def test_scanner_runs_in_its_own_process(tmp_path):
+    save(tmp_path, 'GOOD', history())
+    scanner = ScannerProcess(make_test_scanner, (tmp_path, ['GOOD']))
+    try:
+        scanner.scan(at('09:30:02'), [])
+        kinds, deadline = {}, time.monotonic()+30
+        while 'incomplete' not in kinds and time.monotonic() < deadline:
+            kinds.update(scanner.poll())
+            time.sleep(.05)
+        assert kinds['scan']['checked'] == 1 and kinds['incomplete'] == ['GOOD']
+    finally:
+        scanner.close()
+
+
+def test_daily_report_compares_with_the_previous_session(tmp_path, clock):
+    paper, scanner = build(tmp_path)
+    record_daily_nav(paper.ledger, dict(day='2026-10-07', nav=99000.))
+    scanner.outbox.append(result([buy(at('10:15:00'))], at('10:15:02')))
+    for second in range(2, 9):
+        send(paper, clock, at(f'10:15:0{second}'))
+    paper.on_clock(at('10:17:00'))
+    summary, text = daily_report(paper.ledger, read_log(tmp_path/'log.jsonl'), '2026-10-08')
+    assert summary['day_profit'] == pytest.approx(summary['nav']-99000)
+    assert summary['broker_orders_sent'] == 0 and '| BUY | TEST |' in text and 'Simulated money only' in text
+
+
+class HistoryClient:
+    def __init__(self, frame): self.frame, self.calls = frame, 0
+    def request(self, method, path, params):
+        assert (method, path) == ('GET', '/data/history')
+        self.calls += 1
+        seconds = self.frame.index.as_unit('s').asi8
+        part = self.frame.loc[(seconds >= params['from']) & (seconds <= params['to'])]
+        return dict(s='ok', t=part.index.as_unit('s').asi8.tolist(), **{k[0]: part[k].tolist() for k in part}) if len(part) else dict(s='no_data')
+
+
+def test_history_extends_and_rebuilds_after_a_price_adjustment(tmp_path):
+    full = history(30)
+    cut = full.index[-1].normalize()-pd.Timedelta(days=2)
+    cache = runner.open_cache(CALENDAR, ['TEST'], ['FUND'], tmp_path/'paper', tmp_path/'none')
+    now = at('08:00:00')
+    cache.ingest('stocks', 'TEST', full.loc[full.index < cut], available_at=now, source='canonical_seed', now=now)
+    assert ('stocks', 'TEST') in runner.stale(cache, now)
+    runner.update_symbol(HistoryClient(full), cache, 'stocks', 'TEST', dict(ticker='NSE:TEST'), now=now)
+    assert ('stocks', 'TEST') not in runner.stale(cache, now)
+    halved = full.copy()
+    halved[['open', 'high', 'low', 'close']] /= 2
+    with pytest.raises(ValueError, match='overlap'):
+        runner.update_symbol(HistoryClient(halved), cache, 'stocks', 'TEST', dict(ticker='NSE:TEST'), now=now, rebuild_allowed=False)
+    runner.update_symbol(HistoryClient(halved), cache, 'stocks', 'TEST', dict(ticker='NSE:TEST'), now=now)
+    saved = pd.read_parquet(cache.catalog['stocks']['TEST']['path'])
+    assert saved.close.iloc[-1] == pytest.approx(halved.close.iloc[-1]) and saved.close.iloc[0] == pytest.approx(halved.close.iloc[0])
+
+
+def test_paper_cache_never_changes_the_live_cache(tmp_path):
+    full, now = history(30), at('08:00:00')
+    live = LiveMarketCache(tmp_path/'live', CALENDAR, ['TEST'], ['FUND'], reserve_bytes=0)
+    live.ingest('stocks', 'TEST', full.iloc[:-375], available_at=now, source='canonical_seed', now=now)
+    original = Path(live.catalog['stocks']['TEST']['path'])
+    before = original.read_bytes(), (tmp_path/'live/catalog.local.json').read_bytes()
+    longer = SessionCalendar([str(d.date()) for d in pd.bdate_range('2026-05-01', '2027-10-30')], source='longer')
+    paper = runner.open_cache(longer, ['TEST'], ['FUND'], tmp_path/'paper', tmp_path/'live')
+    runner.update_symbol(HistoryClient(full), paper, 'stocks', 'TEST', dict(ticker='NSE:TEST'), now=now)
+    assert len(pd.read_parquet(paper.catalog['stocks']['TEST']['path'])) == len(full)
+    assert (original.read_bytes(), (tmp_path/'live/catalog.local.json').read_bytes()) == before
+    assert runner.open_cache(CALENDAR, ['TEST'], ['FUND'], tmp_path/'paper', tmp_path/'live').catalog['stocks']
+
+
+def test_calendar_continues_into_2027_and_no_order_transport_is_imported():
+    calendar = runner.paper_calendar()
+    assert calendar.is_open(pd.Timestamp('2027-01-04 10:00', tz='Asia/Kolkata'))
+    assert not calendar.is_open(pd.Timestamp('2027-01-26 10:00', tz='Asia/Kolkata'))
+    for path in ('scripts/rupeezy_paper.py', 'nifty_strategy/paper_session.py'):
+        text = (ROOT/path).read_text()
+        assert 'MutationTransport' not in text and '/trading/orders' not in text

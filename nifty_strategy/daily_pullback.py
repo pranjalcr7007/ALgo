@@ -38,7 +38,10 @@ def decisions(daily):
 def simulate(frames, sessions, broker, initial_cash=500000., risk=.01, position_cap=.1,
              max_loss=.08, max_hold=60, slippage=.0005, monthly_entry_limit=None,
              min_reward_risk=0., strategy_name='daily_pullback'):
-    """Daily OHLC proxy: next-session opens, gap-aware stops, stop-first ambiguity."""
+    """Daily OHLC proxy: next-session opens, gap-aware stops, stop-first ambiguity.
+
+    An optional finite `partial_reference` on a signal sells half the shares at that price.
+    """
     cash, locked = initial_cash, 0.
     holdings, marks, pending = {}, {}, {}
     trades, curve, audit = [], [], []
@@ -54,9 +57,17 @@ def simulate(frames, sessions, broker, initial_cash=500000., risk=.01, position_
                                  price=price, total=amount, **parts))
         total_fees += amount
         return amount
-    def sell(symbol, price, stamp, reason):
+    def sell(symbol, price, stamp, reason, quantity=None):
         nonlocal cash, locked
-        p = holdings.pop(symbol)
+        whole = holdings[symbol]
+        p = whole
+        if quantity is None:
+            del holdings[symbol]
+        else:
+            share = whole['entry_fee']*quantity/whole['quantity']
+            p = dict(whole, quantity=quantity, entry_fee=share)
+            whole['quantity'] -= quantity
+            whole['entry_fee'] -= share
         fill = price*(1-slippage)
         charge = fee(symbol, 'sell', p['quantity'], fill, stamp, p)
         proceeds = p['quantity']*fill-charge
@@ -68,6 +79,11 @@ def simulate(frames, sessions, broker, initial_cash=500000., risk=.01, position_
             stop=p['stop'], target=p['target'], pnl=pnl, fees=p['entry_fee']+charge,
             exit_reason=reason, return_pct=pnl/(p['quantity']*p['entry_price']),
             holding_sessions=p['held'], setup_time=p['setup_time']))
+    def sell_partial(symbol, stamp):
+        p = holdings[symbol]
+        if p['quantity'] >= 2:
+            sell(symbol, p['partial'], stamp, 'partial_target', p['quantity']//2)
+        p['partial'] = np.nan
     for day in sessions:
         locked = 0.
         stamp = day.tz_localize('Asia/Kolkata')+pd.Timedelta(minutes=555)
@@ -85,6 +101,8 @@ def simulate(frames, sessions, broker, initial_cash=500000., risk=.01, position_
                 sell(s, row.open, stamp, 'max_holding')
             elif row.open >= p['target']:
                 sell(s, p['target'], stamp, 'target')
+            elif row.open >= p['partial']:
+                sell_partial(s, stamp)
         ranked = sorted(pending, key=lambda s: (-float(pending[s].get('selection_score', 0.)), s))
         month = day.strftime('%Y-%m')
         selected_symbols = monthly_entries.setdefault(month, [])
@@ -115,9 +133,11 @@ def simulate(frames, sessions, broker, initial_cash=500000., risk=.01, position_
                         reason = 'cash_or_liquidity_limit'
                     else:
                         charge = fee(s, 'buy', quantity, price, stamp)
+                        partial = signal.get('partial_reference', np.nan)
                         cash -= quantity*price+charge
                         holdings[s] = dict(quantity=quantity, entry_price=price, entry_fee=charge,
                             entry_time=stamp, stop=stop, target=target, held=0,
+                            partial=partial if partial > price else np.nan,
                             setup_time=signal.setup_time, cash_funded=True)
                         selected_symbols.append(s)
                         audit.append(dict(symbol=s, timestamp=stamp, event='entry_selected',
@@ -134,7 +154,11 @@ def simulate(frames, sessions, broker, initial_cash=500000., risk=.01, position_
             if row.low <= p['stop']:
                 sell(s, p['stop'], close_stamp, 'stop')
             elif row.high >= p['target']:
+                if row.high >= p['partial']:
+                    sell_partial(s, close_stamp)
                 sell(s, p['target'], close_stamp, 'target')
+            elif row.high >= p['partial']:
+                sell_partial(s, close_stamp)
         for s, row in rows.items():
             marks[s] = row.close
         pending = {s: row for s, row in rows.items() if row.buy}

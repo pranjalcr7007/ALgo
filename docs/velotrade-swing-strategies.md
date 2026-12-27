@@ -58,8 +58,7 @@ Stops sit 0.1 ATR beyond the level (0.25 ATR for the range bounce). Exact logic:
   before any overnight jump above 35% is discarded. Stocks with under 250 bars are skipped: 481 were used in 2023-2026.
 - **Price check:** 119 of 122 entry prices from the earlier Strategy 2 test fall inside Yahoo's range for that day. The
   other three are BOSCHLTD and VEDL on a different price scale, probably later corporate actions. VEDL was not used.
-- **Not comparable with the current strategy:** its published results use margin and 15-minute signals. A fair
-  comparison needs both run on the Mac's archive with the same capital and no margin.
+- **Comparison with the current strategy** on minute bars: `docs/velotrade-vs-current-swing.md`.
 - Another reading of the article's wording could give different results.
 
 ## Repeat

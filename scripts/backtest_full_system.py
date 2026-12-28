@@ -3,7 +3,7 @@
 `prepare` caches swing entries per stock. `run` replays the account with the project's own simulate_sr and SharedETF.
 Differences from scripts/backtest_qa_stretch.py, whose canonical inputs were lost: ETF prices come from NSE's daily
 files, Rupeezy margins from the October 2026 list in research/, the quarterly-results veto is off (as in paper
-trading), and a stock may miss up to 3 sessions and 2% of its minutes.
+trading), and a stock may miss up to 3 sessions (or 0.5% of them) and 2% of its minutes.
 """
 import argparse
 from dataclasses import replace
@@ -46,7 +46,8 @@ def signal_config(production, capital):
 def prepare_symbol(job):
     root, symbol, out, start, end, sessions, cfg = job
     record = dict(symbol=symbol, status='excluded', signals=0)
-    frame = load_minutes(root, symbol, end)
+    warmup = (start-pd.Timedelta(days=550)).strftime('%Y-%m')
+    frame = load_minutes(root, symbol, end, warmup)
     if frame.empty:
         return record
     frame = frame.loc[frame.index.normalize().tz_localize(None).isin(sessions)]
@@ -56,7 +57,7 @@ def prepare_symbol(job):
     expected = sessions[(sessions >= counts.index[0]) & (sessions <= pd.Timestamp(end))]
     record.update(first=str(counts.index[0].date()), missing_sessions=len(expected.difference(counts.index)),
         minute_coverage=float(counts.sum()/(375*len(expected))), invalid=invalid_count(frame), price_jumps=len(price_flags(frame)))
-    if record['invalid'] or record['price_jumps'] or record['missing_sessions'] > 3 or record['minute_coverage'] < .98:
+    if record['invalid'] or record['price_jumps'] or record['missing_sessions'] > max(3, .005*len(expected)) or record['minute_coverage'] < .98:
         return record
     frame = validate_minutes(frame)
     execution = add_hourly_features(production_execution_frame(frame, signals(frame, cfg), sessions), frame)
@@ -99,8 +100,11 @@ def swing_streams(cache, symbols, start, end, cfg, stretch_limit, names):
 
 
 def run_one(job):
-    label, args, capital, swing_on, etf_on, margin_on, seed, forced = job
+    label, args, options = job
     production = production_parameters(CONFIG)
+    o = {**DEFAULTS, 'capital': production['initial_real_capital'], 'virtual': production['virtual_capital'],
+         'cash_only_threshold': production['etf_cash_only_nav_threshold'], **options}
+    capital, swing_on, etf_on, margin_on, seed = (o[k] for k in ('capital', 'swing', 'etf', 'margin', 'seed'))
     start, end = pd.Timestamp(args.start, tz=IST), pd.Timestamp(args.end, tz=IST)+pd.Timedelta(days=1)
     frames, sessions, _ = load_etfs(args.etf_prices, ETF_DATA_END)
     quality = pd.read_csv(args.out/'stock-quality.csv')
@@ -129,12 +133,12 @@ def run_one(job):
     etf = SharedETF(frames, scores, sessions, leverage=leverage, broker=broker, review_frequency='weekly',
         margin_fractions={s: margins[s] for s in frames} if margin_on else None,
         allocation_leverage=production['etf_allocation_reference'] if margin_on else None,
-        cash_only_nav_threshold=production['etf_cash_only_nav_threshold'] if margin_on else 1.,
-        mtf_eligible_only=margin_on) if etf_on else None
+        cash_only_nav_threshold=o['cash_only_threshold'] if margin_on else 1.,
+        mtf_eligible_only=margin_on and o['eligible_only']) if etf_on else None
     summary, swing, curve, fills, audit = simulate_sr(streams, books, cfg, SRSettings(), ExitPolicy('support_only', support_exit=True),
-        mtf=dict(virtual_capital=production['virtual_capital'], leverage=leverage, annual_rate=broker.annual_rate*1.18,
-                 risk_fraction=production['swing_aggregate_stop_risk_fraction_nav'], sizing_model='production_planned_stop',
-                 mtf_eligible_only=margin_on, forced_sale_level=forced),
+        mtf=dict(virtual_capital=o['virtual'], leverage=leverage, annual_rate=broker.annual_rate*1.18,
+                 risk_fraction=production['swing_aggregate_stop_risk_fraction_nav'], sizing_model=o['sizing'],
+                 mtf_eligible_only=margin_on and o['eligible_only'], forced_sale_level=o['forced_sale_level']),
         shared=etf, broker=broker, swing_margins=margins if margin_on else None)
     swing, fills = swing.assign(strategy='swing'), fills.assign(strategy='swing')
     trades = pd.concat([swing, pd.DataFrame(etf.trades if etf_on else [])], ignore_index=True)
@@ -147,38 +151,55 @@ def run_one(job):
     etf_pnl = float(sum(t['pnl'] for t in etf.trades)+open_pnl) if etf_on else 0.
     if abs(swing_pnl+etf_pnl-summary['interest_paid']-(summary['final_equity']-capital)) > .01:
         raise ValueError('Ledger mismatch')
-    return label, summary, trades, fills, curve, dict(swing_pnl=swing_pnl, etf_pnl=etf_pnl, swing_trades=len(swing),
+    charges = pd.DataFrame(broker.items).assign(symbol=lambda t: t.symbol.str.split(':').str[-1])
+    costs = {k: float(charges[k].sum()) for k in charges.select_dtypes('number') if k not in ('quantity', 'price', 'total')}
+    fees = float(fills.fees.sum())
+    # A forced sale's extra broker fee is inside the fill's fee and is also its own row in the charge list.
+    if abs(charges.total.sum()-fees) > .01 or abs(sum(costs.values())-fees) > .01:
+        raise ValueError('Itemised charges do not match the fees on the trades')
+    nav = pd.concat([pd.Series([capital]), curve.equity], ignore_index=True)
+    wins, losses = trades.pnl[trades.pnl > 0].sum(), -trades.pnl[trades.pnl < 0].sum()
+    summary.update(policy=label, trades=len(trades), win_rate=float((trades.pnl > 0).mean()), profit_factor=float(wins/losses),
+        max_drawdown_daily=float((nav/nav.cummax()-1).min()), worst_day=float(nav.pct_change().min()),
+        total_transaction_fees=fees, open_position_pnl=float(open_pnl), trading_pnl_before_interest=float(trades.pnl.sum()),
+        charge_items=costs, swing_pnl=swing_pnl, etf_pnl=etf_pnl, swing_trades=len(swing),
         etf_trades=len(etf.trades) if etf_on else 0, swing_win_rate=float((swing.pnl > 0).mean()) if len(swing) else None,
-        fees=float(fills.fees.sum()) if len(fills) else 0.,
-        cash_only_since=str(etf.cash_only_since) if etf_on and etf.cash_only_since is not None else None)
+        etf_cash_only_since=str(etf.cash_only_since) if etf_on and etf.cash_only_since is not None else None)
+    metadata = dict(config=dict(options=o, production=production), first=args.start, last=args.end,
+                    stocks=len(symbols) if swing_on else 0, etfs=len(frames) if etf_on else 0)
+    # The layout scripts/backtest_dashboard.py reads.
+    folder = args.out/label
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, value in (('summary', summary), ('metadata', metadata)):
+        (folder/f'{name}.json').write_text(json.dumps(value, indent=2, default=str)+'\n')
+    for name, table in (('trades', trades), ('fills', fills), ('equity', curve), ('charges', charges)):
+        table.to_csv(folder/f'{name}.csv', index=False)
+    return label, summary
+
+
+DEFAULTS = dict(swing=True, etf=True, margin=True, seed=None, sizing='production_planned_stop', eligible_only=True,
+                forced_sale_level=1.)    # 1 sells when initial margin runs short; 0 never does, as in paper trading today
+RUNS = dict(full={}, etf_only=dict(swing=False), swing_only=dict(etf=False), full_no_margin=dict(margin=False),
+    etf_only_no_margin=dict(swing=False, margin=False), full_5lakh=dict(capital=500000.),
+    etf_only_5lakh=dict(capital=500000., swing=False), full_paper=dict(forced_sale_level=0.),
+    etf_only_paper=dict(swing=False, forced_sale_level=0.),
+    # The settings behind the last saved result, +751% in docs/weekly-etf-exit-sma-comparison-2026-10-06.md.
+    october_settings=dict(capital=500000., virtual=5000000., cash_only_threshold=None, sizing='research_cost_buffered',
+                          eligible_only=False))
+COLUMNS = ['final_equity', 'total_return', 'cagr', 'max_drawdown_daily', 'worst_day', 'margin_liquidations', 'interest_paid',
+           'total_transaction_fees', 'swing_pnl', 'etf_pnl', 'swing_trades', 'etf_trades', 'swing_win_rate', 'etf_cash_only_since']
 
 
 def run(args):
-    capital = production_parameters(CONFIG)['initial_real_capital']
-    # Last field: 1 sells when initial margin runs short; 0 never does, which is how paper trading behaves now.
-    jobs = [('full', capital, 1, 1, 1, None, 1.), ('etf_only', capital, 0, 1, 1, None, 1.), ('swing_only', capital, 1, 0, 1, None, 1.),
-            ('full_no_margin', capital, 1, 1, 0, None, 1.), ('etf_only_no_margin', capital, 0, 1, 0, None, 1.),
-            ('full_5lakh', 500000., 1, 1, 1, None, 1.), ('etf_only_5lakh', 500000., 0, 1, 1, None, 1.),
-            ('full_paper', capital, 1, 1, 1, None, 0.), ('etf_only_paper', capital, 0, 1, 1, None, 0.)]
-    jobs += [(f'{name}_order{seed}', capital, 1, 1, 1, seed, level) for seed in range(args.seeds)
-             for name, level in (('full', 1.), ('full_paper', 0.))]
-    if args.only:
-        jobs = [j for j in jobs if j[0] in args.only]
+    jobs = {**RUNS, **{f'{name}_order{seed}': {**RUNS[name], 'seed': seed} for seed in range(args.seeds) for name in ('full', 'full_paper')}}
+    jobs = {k: v for k, v in jobs.items() if not args.only or k in args.only}
     rows = []
     with get_context('fork').Pool(4) as pool:
-        work = [(label, args, cash, bool(s), bool(e), bool(m), seed, level) for label, cash, s, e, m, seed, level in jobs]
-        for label, summary, trades, fills, curve, extra in pool.imap_unordered(run_one, work, chunksize=1):
-            capital = next(j[1] for j in jobs if j[0] == label)
-            nav = pd.concat([pd.Series([capital]), curve.equity], ignore_index=True)
-            rows.append(dict(run=label, capital=capital, final_equity=summary['final_equity'], total_return=summary['total_return'],
-                max_drawdown_daily=float((nav/nav.cummax()-1).min()), worst_day=float(nav.pct_change().min()),
-                margin_liquidations=summary['margin_liquidations'], interest=summary['interest_paid'], **extra))
+        for label, summary in pool.imap_unordered(run_one, [(k, args, v) for k, v in jobs.items()], chunksize=1):
+            rows.append(dict(run=label, capital=summary['initial_cash'], **{k: summary[k] for k in COLUMNS}))
             print({k: rows[-1][k] for k in ('run', 'total_return', 'max_drawdown_daily', 'swing_pnl', 'etf_pnl')}, flush=True)
-            for name, table in (('trades', trades), ('fills', fills), ('equity', curve)):
-                table.to_csv(args.out/f'{label}-{name}.csv', index=False)
     if args.index:
-        line = pd.read_parquet(args.index).close.loc[args.start:args.end]
-        rows.append(dict(run='nifty500_index', **{k: v for k, v in hold(line).items() if k != 'cagr'}))
+        rows.append(dict(run='nifty500_index', **hold(pd.read_parquet(args.index).close.loc[args.start:args.end])))
     table = pd.DataFrame(rows)
     if (args.out/'comparison.csv').exists():
         old = pd.read_csv(args.out/'comparison.csv')

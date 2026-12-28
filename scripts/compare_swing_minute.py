@@ -30,8 +30,8 @@ CALENDAR_STOCKS = ['RELIANCE', 'HDFCBANK', 'INFY', 'TCS', 'ICICIBANK', 'SBIN', '
 CHARGES = .0053     # Rupeezy delivery charges per round trip on about INR 50,000, excluding slippage
 
 
-def load(root, symbol, end):
-    paths = [p for p in sorted((root/'stocks/minute'/symbol).glob('*.parquet')) if WARMUP <= p.stem <= end[:7]]
+def load(root, symbol, end, warmup=WARMUP):
+    paths = [p for p in sorted((root/'stocks/minute'/symbol).glob('*.parquet')) if warmup <= p.stem <= end[:7]]
     if not paths:
         return pd.DataFrame()
     frame = pd.concat([pd.read_parquet(p, columns=['open', 'high', 'low', 'close', 'volume']) for p in paths]).sort_index()

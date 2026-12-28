@@ -1,0 +1,134 @@
+[
+ {
+  "id": "full",
+  "label": "Swing + ETFs, Apr 2021-Dec 2025, Rs 1 lakh",
+  "path": "reports/full-2021/full",
+  "notice": "Sells holdings as soon as margin runs short, as the original backtest script does.",
+  "preselect": true
+ },
+ {
+  "id": "etf",
+  "label": "ETFs alone, Apr 2021-Dec 2025, Rs 1 lakh",
+  "path": "reports/full-2021/etf_only",
+  "notice": "Sells holdings as soon as margin runs short, as the original backtest script does.",
+  "preselect": true
+ },
+ {
+  "id": "swing",
+  "label": "Swing alone, Apr 2021-Dec 2025, Rs 1 lakh",
+  "path": "reports/full-2021/swing_only",
+  "notice": "Sells holdings as soon as margin runs short, as the original backtest script does."
+ },
+ {
+  "id": "full-paper",
+  "label": "Swing + ETFs, paper trading margin rule, Apr 2021-Dec 2025, Rs 1 lakh",
+  "path": "reports/full-2021/full_paper",
+  "notice": "Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "etf-paper",
+  "label": "ETFs alone, paper trading margin rule, Apr 2021-Dec 2025, Rs 1 lakh",
+  "path": "reports/full-2021/etf_only_paper",
+  "notice": "Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "full-no-margin",
+  "label": "Swing + ETFs, no margin, Apr 2021-Dec 2025, Rs 1 lakh",
+  "path": "reports/full-2021/full_no_margin",
+  "notice": "Buys only with cash. No borrowing and no interest.",
+  "preselect": true
+ },
+ {
+  "id": "etf-no-margin",
+  "label": "ETFs alone, no margin, Apr 2021-Dec 2025, Rs 1 lakh",
+  "path": "reports/full-2021/etf_only_no_margin",
+  "notice": "Buys only with cash. No borrowing and no interest.",
+  "preselect": true
+ },
+ {
+  "id": "october-2021",
+  "label": "October settings, Apr 2021-Dec 2025, Rs 5 lakh",
+  "path": "reports/full-2021/october_settings",
+  "notice": "Sells holdings as soon as margin runs short, as the original backtest script does. Uses the settings of the 6 October 2026 result: Rs 5 lakh start and Rs 50 lakh sizing."
+ },
+ {
+  "id": "october-2023",
+  "label": "October settings, May 2023-Dec 2025, Rs 5 lakh",
+  "path": "reports/ff/october_settings",
+  "notice": "Sells holdings as soon as margin runs short, as the original backtest script does. Same settings and start date as the saved 6 October 2026 result, but it ends eight months earlier.",
+  "preselect": true
+ },
+ {
+  "id": "etf-all",
+  "label": "ETFs alone, Mar 2019-24 Dec 2026, Rs 1 lakh",
+  "path": "reports/etf-all/etf_only",
+  "notice": "Sells holdings as soon as margin runs short, as the original backtest script does. Includes 2026, where swing trades could not be tested yet."
+ },
+ {
+  "id": "etf-all-no-margin",
+  "label": "ETFs alone, no margin, Mar 2019-24 Dec 2026, Rs 1 lakh",
+  "path": "reports/etf-all/etf_only_no_margin",
+  "notice": "Buys only with cash. No borrowing and no interest."
+ },
+ {
+  "id": "nifty",
+  "label": "Nifty 500 index, Apr 2021-Dec 2025, no charges or dividends",
+  "summary": {
+   "start": "2021-04-01",
+   "end": "2025-12-31",
+   "total_return": 0.912937798000641,
+   "cagr": 0.14631323172050825,
+   "max_drawdown_daily": -0.1884320026776347
+  }
+ },
+ {
+  "id": "saved-weekly-sma40",
+  "label": "SAVED 6 Oct 2026: swing + ETFs, weekly ETF review, Rs 5 lakh",
+  "summary": {
+   "start": "2023-05-02",
+   "end": "2026-08-31",
+   "initial_cash": 500000,
+   "final_equity": 4254948.46,
+   "total_return": 7.5099,
+   "cagr": 0.9015,
+   "max_drawdown_daily": -0.3703,
+   "interest_paid": 1685718.66,
+   "total_transaction_fees": 253456.73,
+   "margin_liquidations": 21
+  }
+ },
+ {
+  "id": "saved-weekly-cash20l",
+  "label": "SAVED 6 Oct 2026: same, ETFs bought with cash after Rs 20 lakh",
+  "summary": {
+   "start": "2023-05-02",
+   "end": "2026-08-31",
+   "initial_cash": 500000,
+   "final_equity": 4221666.33,
+   "total_return": 7.4433,
+   "cagr": 0.897,
+   "max_drawdown_daily": -0.3531,
+   "interest_paid": 1201383.01,
+   "total_transaction_fees": 324147.65,
+   "margin_liquidations": 21
+  }
+ },
+ {
+  "id": "saved-zerodha-2021",
+  "label": "SAVED 5 Oct 2026: Zerodha, from Jan 2021 (marked compromised by bad prices)",
+  "summary": {
+   "start": "2021-01-01",
+   "end": "2026-08-31",
+   "initial_cash": 500000,
+   "final_equity": 394001.07,
+   "total_return": -0.212,
+   "cagr": -0.0412,
+   "max_drawdown_daily": -0.8446,
+   "trades": 496,
+   "win_rate": 0.4516,
+   "interest_paid": 372284.46,
+   "total_transaction_fees": 197598.1,
+   "margin_liquidations": 76
+  }
+ }
+]

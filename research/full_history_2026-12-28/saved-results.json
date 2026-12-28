@@ -1,0 +1,8 @@
+[
+ {"id": "saved-weekly-sma40", "label": "SAVED 6 Oct 2026: swing + ETFs, weekly ETF review, Rs 5 lakh", "source": "docs/weekly-etf-exit-sma-comparison-2026-10-06.md",
+  "summary": {"start": "2023-05-02", "end": "2026-08-31", "initial_cash": 500000, "final_equity": 4254948.46, "total_return": 7.5099, "cagr": 0.9015, "max_drawdown_daily": -0.3703, "interest_paid": 1685718.66, "total_transaction_fees": 253456.73, "margin_liquidations": 21}},
+ {"id": "saved-weekly-cash20l", "label": "SAVED 6 Oct 2026: same, ETFs bought with cash after Rs 20 lakh", "source": "docs/weekly-etf-cash-after20l-2026-10-06.md",
+  "summary": {"start": "2023-05-02", "end": "2026-08-31", "initial_cash": 500000, "final_equity": 4221666.33, "total_return": 7.4433, "cagr": 0.8970, "max_drawdown_daily": -0.3531, "interest_paid": 1201383.01, "total_transaction_fees": 324147.65, "margin_liquidations": 21}},
+ {"id": "saved-zerodha-2021", "label": "SAVED 5 Oct 2026: Zerodha, from Jan 2021 (marked compromised by bad prices)", "source": "docs/preferred-strategy-zerodha-2021-2026.md",
+  "summary": {"start": "2021-01-01", "end": "2026-08-31", "initial_cash": 500000, "final_equity": 394001.07, "total_return": -0.2120, "cagr": -0.0412, "max_drawdown_daily": -0.8446, "trades": 496, "win_rate": 0.4516, "interest_paid": 372284.46, "total_transaction_fees": 197598.10, "margin_liquidations": 76}}
+]

@@ -48,7 +48,7 @@ The original output files are lost. Its totals survive in the repository's docum
 | Saved 5 Oct 2026, Zerodha, Jan 2021-Aug 2026, marked compromised by bad prices | -21% | -84% |
 
 The new run uses a different price source and stock list and has no quarterly results check, because that file is lost. Minor
-execution details also follow the current production rules. Which of these explains the gap was not tested.
+execution details also follow the current production rules. The missing quarterly check explains most of the gap: see `october-replication.md`.
 
 ## Days without 15:15 to 15:29 prices
 

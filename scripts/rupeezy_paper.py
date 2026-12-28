@@ -44,7 +44,7 @@ PAPER_UNIVERSE = ROOT/'config/paper-universe.csv'
 LOGIN_ERRORS = {'auth_code_invalid_or_expired', 'broker_http_401', 'broker_http_403', 'session_file_invalid',
     'session_file_not_private', 'credentials_file_invalid', 'credentials_file_permissions_not_private'}
 STOP_ERRORS = LOGIN_ERRORS | {'disk_reserve_reached', 'conservative_daily_request_budget_reached', 'session_rate_state_invalid'}
-LOGIN_EXIT = 3
+LOGIN_EXIT, RUNNING_EXIT = 3, 4
 # https://www.nseindia.com/static/products-services/closing-auction-session
 AUCTION_START, AUCTION_TIME = pd.Timestamp('2026-08-03', tz=TZ), pd.Timedelta(hours=15, minutes=15)
 
@@ -533,6 +533,18 @@ def prepare():
 
 
 def run():
+    try:
+        lease = RuntimeLease(RUNTIME/'paper-run', 'live-paper').__enter__()
+    except ValueError:
+        print('Paper trading is already running on this computer.')
+        return RUNNING_EXIT
+    try:
+        return trade_day()
+    finally:
+        lease.__exit__(None, None, None)
+
+
+def trade_day():
     calendar, start = paper_calendar(), now_ist()
     day = start.normalize()
     if day.tz_localize(None) not in calendar.sessions:

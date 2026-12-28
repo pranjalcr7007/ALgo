@@ -17,9 +17,16 @@ The backtests and paper trading read `data/canonical/fundamentals/screener_histo
 
 - One row per filing, standalone results, three months, in Rs crore. A correction is a separate row with its own time.
 - `published_at` is the later of the times NSE gives for the filing, in IST. A backtest cannot see a result before then.
-- `figure_source` is `filing`, `year_sum` (NSE has no usable file, so the quarter is worked out from the year-to-date figure of a later filing) or `screener` (insurers and other gaps).
+- `figure_source` is `filing`, `filing_units_fixed` (the company entered the wrong unit, for example a tenth of the real figures), `year_sum` (NSE has no usable file, so the quarter is worked out from the year-to-date figure of a later filing) or `screener` (insurers and other gaps).
 - `date_source` is `nse`, `nse_later_filing` or `estimated` (quarter end + 60 days).
 - `quarterly_results_skipped.csv` lists every filing left out, the reason, and whether another row covers that quarter.
+
+## Checked on 28 December 2026
+
+- 12,845 rows for 500 stocks, quarters from September 2019 to September 2026. ICICI Prudential Life appears under both its old and new symbol.
+- Against Screener, for 6,028 quarters both have: net profit matches in 97.5% and sales in 93.3%. Most of the differences checked come from mergers, which Screener restates.
+- 20 filings in the wrong unit were corrected.
+- About 70% of stocks can be checked in 2021 and 2022, over 90% from early 2025, and all of them now.
 
 ## Limits
 

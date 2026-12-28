@@ -7,6 +7,8 @@ Figures come from the filing's XBRL file: standalone, three months, in Rs crore.
 
 The figure_source column says where a row's figures come from:
   filing    the quarter's own filing
+  filing_units_fixed  the same, but the company entered it in the wrong unit (10, 100, ... times
+            too small or large), shown by both its sales and its share count against nearby quarters
   year_sum  NSE has no usable file for the quarter, so it is the year-to-date figure of a
             later filing minus the other quarters. Dated by the group (consolidated) filing of
             that quarter when there is one, otherwise by the later filing.
@@ -28,6 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import requests
 
@@ -44,7 +47,7 @@ REVENUE = ('RevenueFromOperations', 'InterestEarned')
 PROFIT = ('ProfitLossForPeriod', 'ProfitLossForThePeriod')
 COLUMNS = ['isin', 'symbol', 'quarter_end', 'published_at', 'filing_id', 'statement_scope', 'revenue_cr',
            'revenue_basis', 'net_profit_cr', 'eps_inr', 'source_url', 'figure_source', 'date_source']
-FIRST_QUARTER = '2019-12-31'                                # a year before the first 2021 comparison
+FIRST_QUARTER = '2019-09-30'                                # the year-earlier quarter for January 2021
 OLD_SYMBOLS = {'ICICILIFE': 'ICICIPRULI'}                   # price archives still use the old name
 _local = threading.local()
 
@@ -196,6 +199,8 @@ def result_from_facts(filing, facts):
         profit, _ = _number(facts, 'ProfitLossForPeriodFromContinuingOperations')
     if revenue is None or profit is None:
         return None, 'figures missing'
+    if revenue == 0 and profit == 0:
+        return None, 'figures are zero'
     eps, _ = _number(facts, 'BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations',
                      'BasicEarningsPerShareAfterExtraordinaryItems')
     return dict(isin=filing['isin'], symbol=filing['symbol'], quarter_end=filing['quarter_end'],
@@ -206,7 +211,41 @@ def result_from_facts(filing, facts):
                 figure_source='filing', date_source='nse'), None
 
 
-def year_sum_rows(rows, filings, load):
+def _shares(row):
+    """Shares implied by profit and earnings per share."""
+    return row['net_profit_cr']/row['eps_inr'] if row['eps_inr'] and row['net_profit_cr'] else np.nan
+
+
+def fix_units(rows, around=4):
+    """Undo filings entered in the wrong unit. Returns the power of ten applied to each filing."""
+    first = {}
+    for row in sorted(rows, key=lambda r: r['published_at']):
+        first.setdefault(row['quarter_end'], row)
+    # Copies, so that one correction cannot influence the test of the next filing.
+    past = [(end, row['revenue_cr'], _shares(row)) for end, row in sorted(first.items())]
+    ends = [end for end, _, _ in past]
+    powers = {}
+    for row in rows:
+        at = ends.index(row['quarter_end'])
+        near = [past[i] for i in range(max(0, at - around), min(len(past), at + around + 1)) if i != at]
+        sales = np.array([n[1] for n in near])
+        shares = np.array([n[2] for n in near])
+        shares = shares[shares > 0]
+        own = _shares(row)
+        if len(sales) < 3 or len(shares) < 3 or np.median(sales) <= 0 or row['revenue_cr'] <= 0 or not own > 0:
+            continue
+        by_sales = np.log10(row['revenue_cr']/np.median(sales))
+        by_shares = np.log10(own/np.median(shares))
+        power = round(by_shares)
+        if power and abs(by_shares - power) < .25 and abs(by_sales - power) < .45:
+            for name in ('revenue_cr', 'net_profit_cr'):
+                row[name] = round(row[name]/10**power, 4)
+            row['figure_source'] = 'filing_units_fixed'
+            powers[row['source_url']] = power
+    return powers
+
+
+def year_sum_rows(rows, filings, load, powers=None):
     """Quarters without a usable file, worked out from a later filing's year-to-date column."""
     first = {}
     for row in sorted(rows, key=lambda r: r['published_at']):
@@ -231,12 +270,13 @@ def year_sum_rows(rows, filings, load):
         profit, _ = _number(facts, *('YTD:' + n for n in PROFIT))
         if revenue is None or profit is None:
             continue
-        revenue = revenue/1e7 - sum(o['revenue_cr'] for o in others)
+        unit = 1e7*10**(powers or {}).get(row['source_url'], 0)
+        revenue = revenue/unit - sum(o['revenue_cr'] for o in others)
         if revenue <= 0:                                    # the filer repeated the quarter in the year column
             continue
         public = group.get(missing[0])
         added.append(dict(row, quarter_end=missing[0], revenue_cr=round(revenue, 4), eps_inr=None,
-                          net_profit_cr=round(profit/1e7 - sum(o['net_profit_cr'] for o in others), 4),
+                          net_profit_cr=round(profit/unit - sum(o['net_profit_cr'] for o in others), 4),
                           published_at=public.strftime('%Y-%m-%d %H:%M:%S+05:30') if public else row['published_at'],
                           figure_source='year_sum', date_source='nse' if public else 'nse_later_filing'))
     return added
@@ -318,7 +358,8 @@ def build(symbols, cache):
                 own.append(row)
             else:
                 problems.append(dict(symbol=symbol, quarter_end=filing['quarter_end'], filing_id=filing['filing_id'], reason=reason))
-        own += year_sum_rows(own, filings, load)
+        powers = fix_units(own)
+        own += year_sum_rows(own, filings, load, powers)
         own += screener_rows(symbol, isin, own, filings, read_screener(symbol, cache))
         rows += own
         filled = {row['quarter_end'] for row in own}
@@ -354,7 +395,7 @@ def main():
             if not marker.exists():
                 parser.error('Run once without --update first')
             # Overlap by a few days: NSE can list a filing late.
-            print('New filings:', update_listings(args.cache, datetime.fromisoformat(marker.read_text()) - timedelta(days=5), symbols))
+            print('New filings:', update_listings(args.cache, datetime.fromisoformat(marker.read_text().strip()) - timedelta(days=5), symbols))
         urls = {filing['url'] for symbol, isin in symbols.items() for filing in
                 listed_filings(json.loads((args.cache/'listings'/f'{symbol}.json').read_text()), symbol, isin)
                 if filing['url'] and filing['standalone']}

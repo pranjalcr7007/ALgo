@@ -95,3 +95,13 @@ def test_screener_fills_gaps_only_where_its_sales_agree():
 def test_latest_quarter_waits_sixty_days():
     assert b.latest_quarter(pd.Timestamp('2026-11-28')) == '2026-06-30'
     assert b.latest_quarter(pd.Timestamp('2026-11-30')) == '2026-09-30'
+
+
+def test_a_filing_in_the_wrong_unit_is_scaled_but_a_split_is_not():
+    ends = [e.strftime('%Y-%m-%d') for e in pd.date_range('2022-03-31', periods=7, freq='QE-DEC')]
+    rows = [dict(quarter(e, 100 + i, 10, e + ' 20:00:00+05:30'), source_url=e) for i, e in enumerate(ends)]
+    rows[3].update(revenue_cr=1.03, net_profit_cr=.1)
+    rows[5].update(eps_inr=.1)                              # ten-for-one split: sales unchanged
+    assert b.fix_units(rows) == {ends[3]: -2}
+    assert (rows[3]['revenue_cr'], rows[3]['net_profit_cr'], rows[3]['figure_source']) == (103, 10, 'filing_units_fixed')
+    assert rows[5]['revenue_cr'] == 105

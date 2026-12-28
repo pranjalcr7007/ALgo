@@ -26,6 +26,23 @@ It reconnects after a dropped feed, stops at 15:30, writes a report, then saves 
 
 Files are under `runtime/rupeezy/paper-live/`: `forward.sqlite3` (the account; keep it to continue the same run), `reports/`, `logs/` and `candles/`. Price history is kept in `runtime/rupeezy/paper-cache/`, separate from the live tools' cache.
 
+## Dashboard and order alerts
+
+```bash
+python scripts/paper_dashboard.py --background
+```
+
+This opens http://127.0.0.1:8768/ and keeps running after Terminal closes. Running it again only reopens the page; `--stop` ends it. It must be running for alerts to arrive.
+
+It is a separate process that reads the files listed above. It cannot place, change or cancel anything, makes no Rupeezy requests, and never opens the login or session files. The page is reachable only from this computer. Watchlist prices come from the last full minute, and their change is from the first price seen today, not yesterday's close.
+
+An alert is sent when an order is placed and again when it is filled or cancelled. An order that finishes within a second sends only the second one. Orders more than an hour old are listed without being sent.
+
+- **Mac:** on from the start. macOS lists these notifications under Script Editor.
+- **iPhone:** off until turned on under Alerts, which gives a private topic to enter in the free [ntfy](https://ntfy.sh) app. The alert text (symbol, quantity, price, profit) passes through ntfy's and Apple's servers. Failed sends are retried for 30 minutes.
+
+Settings and alert history are in `runtime/rupeezy/paper-dashboard/`.
+
 ## What is realistic
 
 - Entries need a live quote within 30 seconds of the signal, like the live rules. Late signals are recorded as missed, with the reason.

@@ -105,7 +105,7 @@ def fill(old, new, source_id, sessions):
 
 
 def fill_symbol(job):
-    base, base_files, out, symbol, donor, cache, dropped, sessions = job
+    base, base_files, out, symbol, donor, cache, dropped, sessions, preview = job
     if shutil.disk_usage(out).free < RESERVE:
         raise RuntimeError('Less than 3 GiB free; stopped. The base dataset was not changed.')
     relative = Path('stocks/minute') / symbol
@@ -127,6 +127,8 @@ def fill_symbol(job):
             old = pd.concat([old, added]).sort_index()
     if old.index.has_duplicates:
         raise RuntimeError(f'Duplicate minutes for {symbol}')
+    if preview:
+        return {}, [dict(symbol=symbol, **r) for r in rows], sum(paths[m].stat().st_size for m in touched & set(paths))
     files = {}
     for month, path in paths.items():
         if month not in touched:
@@ -137,7 +139,7 @@ def fill_symbol(job):
         key = str(relative / f'{month}.parquet')
         ids = {str(i): int(n) for i, n in part._source_id.value_counts().items()}
         files[key] = dict(save(out / key, part), source_rows=ids)
-    return files, [dict(symbol=symbol, **r) for r in rows]
+    return files, [dict(symbol=symbol, **r) for r in rows], 0
 
 
 def base_days(folder):
@@ -147,6 +149,12 @@ def base_days(folder):
 
 def pairs(text):
     return dict(item.split('=') for item in text.split(',') if item)
+
+
+def summarise(rows):
+    summary = pd.DataFrame(rows)
+    summary['result'] = summary.status.str.replace(r'_[\d.]+_[\d.]+$', '', regex=True)
+    print(summary.groupby(['source', 'kind', 'result'], dropna=False).minutes.agg(['size', 'sum']).to_string())
 
 
 def main():
@@ -159,6 +167,7 @@ def main():
     parser.add_argument('--drop', default='BERGEPAINT=2023-09-21', help='Comma-separated SYMBOL=wrong day to replace')
     parser.add_argument('--days', default='2026-06-01,2026-06-02,2026-06-03', help='Sessions the whole base lacks')
     parser.add_argument('--out', type=Path, default=Path('data/canonical-2021-2026-v3'))
+    parser.add_argument('--preview', action='store_true', help='Write only the report, to see what would change')
     parser.add_argument('--workers', type=int, default=4)
     args = parser.parse_args()
     if args.out.exists():
@@ -169,7 +178,7 @@ def main():
     folders = sorted(p for p in (args.base / 'stocks/minute').iterdir() if p.is_dir())
     renamed, dropped, tail = pairs(args.renamed), pairs(args.drop), set(args.rupeezy_tail.split(','))
     args.out.mkdir(parents=True)
-    files, rows = {}, []
+    files, rows, rewritten = {}, [], 0
     with ProcessPoolExecutor(args.workers) as pool:
         # A day counts as a session when at least a quarter of the stocks have it, so mock sessions stay out.
         counts = pd.Series(np.concatenate([d.to_numpy() for d in pool.map(base_days, folders)])).value_counts()
@@ -181,23 +190,26 @@ def main():
             symbol, name = folder.name, renamed.get(folder.name, folder.name)
             own = {k: v for k, v in manifest['files'].items() if k.startswith(f'stocks/minute/{symbol}/')}
             jobs.append((args.base, own, args.out, symbol, args.donor / f'{name}.parquet',
-                (args.cache, name) if symbol in tail else None, [dropped[symbol]] if symbol in dropped else [], sessions))
-        for i, (written, report) in enumerate(pool.map(fill_symbol, jobs), 1):
+                (args.cache, name) if symbol in tail else None, [dropped[symbol]] if symbol in dropped else [], sessions, args.preview))
+        for i, (written, report, size) in enumerate(pool.map(fill_symbol, jobs), 1):
             files.update(written)
             rows += report
+            rewritten += size
             if i % 50 == 0 or i == len(jobs):
                 print(f'{i}/{len(jobs)} stocks', flush=True)
     report = args.out / 'gap-fill-report.csv'
     pd.DataFrame(rows).to_csv(report, index=False)
+    if args.preview:
+        print(f'Preview only: about {rewritten / 1024**3:.2f} GiB of month files would be rewritten')
+        summarise(rows)
+        return
     files[report.name] = dict(sha256=sha(report), rows=len(rows))
     dump(args.out / 'manifest.json', dict(status='complete', scope=manifest['scope'], until=manifest.get('until'),
         base_manifest_sha256=sha(args.base / 'manifest.json'),
         donor_manifest_sha256=sha(args.donor.parent / 'manifest.json'),
         policy=dict(source_ids=SOURCES, precedence='existing candles first; Upstox, then Rupeezy, only for absent minutes',
             invalid_rows='never filled or interpolated; zero-volume candles are not added'), files=files))
-    summary = pd.DataFrame(rows)
-    summary['result'] = summary.status.str.replace(r'_[\d.]+_[\d.]+$', '', regex=True)
-    print(summary.groupby(['source', 'kind', 'result'], dropna=False).minutes.agg(['size', 'sum']).to_string())
+    summarise(rows)
     print(f"Done: {sum(f['rows'] for k, f in files.items() if k.startswith('stocks/')):,} rows")
 
 

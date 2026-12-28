@@ -48,9 +48,13 @@ def built(tmp_path, monkeypatch):
             WRONG=whole, STEP=whole, THIN=whole).items():
         frame.astype({c: 'float32' for c in ('open', 'high', 'low', 'close')}).reset_index().to_parquet(donor / f'{symbol}.parquet')
     dump(donor.parent / 'manifest.json', {})
+    common = ['x', '--base', str(base), '--donor', str(donor), '--renamed', '', '--rupeezy-tail', '',
+        '--drop', 'WRONG=2026-06-10', '--workers', '1']
     before = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in base.rglob('*.parquet')}
-    monkeypatch.setattr(sys, 'argv', ['x', '--base', str(base), '--donor', str(donor), '--renamed', '', '--rupeezy-tail', '',
-        '--drop', 'WRONG=2026-06-10', '--out', str(tmp_path / 'out'), '--workers', '1'])
+    monkeypatch.setattr(sys, 'argv', common + ['--preview', '--out', str(tmp_path / 'preview')])
+    gaps.main()
+    assert [p.name for p in (tmp_path / 'preview').iterdir()] == ['gap-fill-report.csv']
+    monkeypatch.setattr(sys, 'argv', common + ['--out', str(tmp_path / 'out')])
     gaps.main()
     assert before == {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in base.rglob('*.parquet')}
     return tmp_path / 'out/stocks/minute'

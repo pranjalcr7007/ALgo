@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -22,7 +23,7 @@ from nifty_strategy.fundamental_screen import load_quarters
 from nifty_strategy.live_market_data import LIVE_CACHE_RESERVE_BYTES, LiveMarketCache, atomic_json
 from nifty_strategy.live_signals import LiveSignalEngine, SessionCalendar
 from nifty_strategy.paper_broker import QuotedPaperBroker
-from nifty_strategy.paper_session import (CLOSE, OPEN, PaperMargins, PaperSession, ScannerProcess, SessionLog,
+from nifty_strategy.paper_session import (CLOSE, OPEN, SETTLE, PaperMargins, PaperSession, ScannerProcess, SessionLog,
     SwingScanner, daily_report, read_log, record_daily_nav)
 from nifty_strategy.rupeezy_events import ReadOnlyMarginEstimator
 from nifty_strategy.rupeezy_marketdata import collect_live, ensure_space, month_windows, parse_history
@@ -254,13 +255,16 @@ def update_symbol(client, cache, category, symbol, spec, *, now=None, rebuild_al
 
 
 def stale(cache, now):
+    """Symbols without the last finished session, or saved before its prices were final."""
     days = cache.calendar.sessions
-    last = days[days.tz_localize(TZ)+CLOSE <= now][-1]
+    last = days[days.tz_localize(TZ)+CLOSE+SETTLE <= now][-1]
+    settled = last.tz_localize(TZ)+CLOSE+SETTLE
     output = []
     for category in ('etfs', 'stocks'):
         for symbol in cache.universe[category]:
             item = cache.catalog[category].get(symbol)
-            if not item or pd.Timestamp(item['last']).tz_localize(None).normalize() < last:
+            if (not item or pd.Timestamp(item['last']).tz_localize(None).normalize() < last
+                    or pd.Timestamp(item['available_at']) < settled):
                 output.append((category, symbol))
     return output
 
@@ -343,7 +347,8 @@ def etf_loader(cache_root, etfs):
         frames, availability = {}, {}
         for symbol in etfs:
             item = catalog['etfs'].get(symbol)
-            if item and pd.Timestamp(item['last']) == day:
+            if (item and pd.Timestamp(item['last']) == day
+                    and pd.Timestamp(item['available_at']) >= day.tz_localize(TZ)+CLOSE+SETTLE):
                 frames[symbol] = pd.read_csv(item['path'])
                 availability[symbol] = item['available_at']
         return frames, availability
@@ -437,6 +442,44 @@ def session():
         for item in (scanner, margins, ledger, log, bar_log, client):
             if item:
                 item.close()
+
+
+def redo_etf_review():
+    """Withdraw the last review's unused ETF picks so the next session makes them again."""
+    if not JOURNAL.exists():
+        print('No paper trading journal yet.')
+        return 2
+    calendar, now = paper_calendar(), now_ist()
+    with RuntimeLease(RUNTIME, 'live-paper'), closing(ExecutionLedger(JOURNAL, production_config())) as ledger:
+        day = (ledger._get('paper_model', 'etf_review') or {}).get('day')
+        if not day:
+            print('There is no ETF review to redo.')
+            return 2
+        close = pd.Timestamp(day, tz=TZ)+CLOSE
+        if now >= calendar.next_execution(close):
+            print('That review has already reached its trading session, so it cannot be redone.')
+            return 2
+        picks = [(key, json.loads(payload), state) for key, payload, state in
+            ledger.db.execute('SELECT id,payload,state FROM rt_signals')]
+        picks = [p for p in picks if p[1]['strategy'] == 'etf' and pd.Timestamp(p[1]['available_at']) == close]
+        if any(state != 'WAITING' for _, _, state in picks):
+            raise ValueError('An ETF pick from that review has already been used')
+        folder = PAPER/'backups'
+        folder.mkdir(exist_ok=True, mode=0o700)
+        copy = folder/f'forward-{now:%Y%m%d-%H%M%S}.sqlite3'
+        with closing(sqlite3.connect(copy)) as target:
+            ledger.db.backup(target)
+        copy.chmod(0o600)
+        with ledger.db:
+            ledger.db.executemany('DELETE FROM rt_signals WHERE id=?', [(key,) for key, _, _ in picks])
+            ledger.db.execute("DELETE FROM paper_model WHERE id='etf_review'")
+        names = sorted(p['symbol'] for _, p, _ in picks)
+        with closing(SessionLog(PAPER/'logs'/(str(now.date())+'.jsonl'))) as log:
+            log('etf_review_reset', now, session=day, withdrawn=names)
+    print(f'Withdrew {len(names)} waiting ETF picks from {day}: {", ".join(names) or "none"}.')
+    print('The next session will pick again just before it opens.')
+    print(f'Account backup: {copy}')
+    return 0
 
 
 def report(day):
@@ -567,6 +610,7 @@ def main():
     item.add_argument('--date', default=str(now_ist().date()))
     item = commands.add_parser('history', help='Used by run and prepare')
     item.add_argument('--once', action='store_true')
+    commands.add_parser('redo-etf-review', help='Withdraw unused ETF picks so the next session picks again')
     commands.add_parser('session', help='Used by run')
     args = parser.parse_args()
     if args.command == 'status':
@@ -576,7 +620,7 @@ def main():
         return report(args.date)
     if args.command == 'history':
         return history(args.once)
-    return dict(prepare=prepare, run=run, session=session)[args.command]()
+    return {'prepare': prepare, 'run': run, 'session': session, 'redo-etf-review': redo_etf_review}[args.command]()
 
 
 if __name__ == '__main__':

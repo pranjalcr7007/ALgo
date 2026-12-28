@@ -25,6 +25,8 @@ from .strategy import OHLCV, TZ, resample_closed
 
 MINUTE = 60
 OPEN, CLOSE = pd.Timedelta(hours=9, minutes=15), pd.Timedelta(hours=15, minutes=30)
+# Prices saved sooner than this after the close may still change.
+SETTLE = pd.Timedelta(minutes=10)
 ENTRY_WINDOW = pd.Timedelta(seconds=30)
 FLUSH_GRACE = pd.Timedelta(seconds=1.5)
 SCAN_GRACE = pd.Timedelta(seconds=2)
@@ -149,11 +151,15 @@ class SwingScanner:
     def reload(self, now):
         """Pick up only the files changed by the separate history process."""
         required = self.sessions_before(now, 60)
+        settled = required[-1].tz_localize(TZ)+CLOSE+SETTLE
+        catalog = self.root/'catalog.local.json'
+        saved = json.loads(catalog.read_text())['stocks'] if catalog.exists() else {}
         for symbol in self.stocks:
             path = self.root/'stocks'/(symbol+'.parquet')
             try:
                 info = path.stat()
-                version = (info.st_mtime_ns, info.st_size, str(required[-1]))
+                available = saved.get(symbol, {}).get('available_at')
+                version = (info.st_mtime_ns, info.st_size, str(required[-1]), available)
                 if self.versions.get(symbol) == version:
                     continue
                 frame = self.history(symbol)
@@ -163,6 +169,8 @@ class SwingScanner:
                     self.issues[symbol] = 'previous_session_missing'
                 elif len(required.difference(observed)):
                     self.issues[symbol] = 'recent_sessions_missing'
+                elif available and stamp(available) < settled:
+                    self.issues[symbol] = 'previous_session_incomplete'
                 self.tails[symbol] = frame.loc[frame.index >= required[-2].tz_localize(TZ), OHLCV]
                 self.versions[symbol] = version
             except (OSError, ValueError, IndexError, KeyError):
@@ -509,7 +517,7 @@ class PaperSession:
             self._refresh()
 
     def _review_etfs(self, now):
-        """Once per completed session, before the next open whenever inputs arrive in time."""
+        """Once per completed session: when every fund is ready, or just before the next open with those that are."""
         if self.etf_at is not None and (now-self.etf_at).total_seconds() < 10:
             return
         self.etf_at = now
@@ -522,7 +530,9 @@ class PaperSession:
             return
         frames, availability = self.load_etfs(finished[-1])
         universe = set(self.engine.etf_universe)
-        overdue = now >= now.normalize()+OPEN-pd.Timedelta(minutes=1) and (now-self.started).total_seconds() >= 120
+        following = days[days > finished[-1]]
+        overdue = (len(following) and now >= following[0].tz_localize(TZ)+OPEN-pd.Timedelta(minutes=1)
+            and (now-self.started).total_seconds() >= 120)
         if set(frames) != universe and not (overdue and len(frames) >= len(universe)/2):
             return
         if stamp(min(availability.values())) > now:

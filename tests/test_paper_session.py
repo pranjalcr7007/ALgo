@@ -210,6 +210,82 @@ def test_etf_review_waits_for_every_fund_and_runs_once(tmp_path, clock):
     assert len(events(tmp_path, 'etf_review')) == 1 and len(calls) == 2
 
 
+def test_partial_etf_review_waits_for_the_next_open(tmp_path, clock):
+    names = LiveSignalEngine(CONFIG, ROOT/CONFIG['signal_config'], CALENDAR).etf_universe
+    days = pd.bdate_range(end='2026-10-08', periods=300)
+    close = 100*np.exp(np.arange(300)*.0003)
+    frame = pd.DataFrame(dict(date=days, open=close, high=close*1.001, low=close*.999, close=close, volume=1e7))
+    ready = {name: frame for name in names[:-2]}
+    paper, _ = build(tmp_path, etfs=lambda day: (ready, {s: '2026-10-08T15:45:00+05:30' for s in ready}))
+    paper.engine.calendar.sessions = pd.DatetimeIndex(days.union(CALENDAR.sessions))
+    paper.ledger._put('paper_model', 'etf_review', dict(day='2026-10-07'))
+    paper.ledger.db.commit()
+    for when in ('2026-10-08 15:46:00', '2026-10-09 09:13:30'):
+        paper._review_etfs(pd.Timestamp(when, tz='Asia/Kolkata'))
+    assert events(tmp_path, 'etf_review') == []
+    paper._review_etfs(pd.Timestamp('2026-10-09 09:14:00', tz='Asia/Kolkata'))
+    assert [e['usable'] for e in events(tmp_path, 'etf_review')] == [len(names)-2]
+
+
+def test_prices_saved_before_the_close_settles_are_fetched_again(tmp_path):
+    full = history(30)
+    cache = runner.open_cache(CALENDAR, ['TEST'], ['FUND'], tmp_path/'paper', tmp_path/'none')
+    day = CALENDAR.sessions[CALENDAR.sessions < DAY.tz_localize(None)][-1]
+    noon, evening = day.tz_localize('Asia/Kolkata')+pd.Timedelta(hours=12), day.tz_localize('Asia/Kolkata')+pd.Timedelta(hours=15, minutes=45)
+    client = HistoryClient(full)
+    runner.update_symbol(client, cache, 'stocks', 'TEST', dict(ticker='NSE:TEST'), now=noon)
+    assert ('stocks', 'TEST') in runner.stale(cache, evening)
+    scanner = make_test_scanner(cache.root, ['TEST'])
+    scanner.reload(at('09:00:00'))
+    assert scanner.issues == dict(TEST='recent_sessions_missing')  # Only 30 sessions exist here.
+    runner.update_symbol(client, cache, 'stocks', 'TEST', dict(ticker='NSE:TEST'), now=evening)
+    assert ('stocks', 'TEST') not in runner.stale(cache, evening)
+    assert pd.read_parquet(cache.catalog['stocks']['TEST']['path']).index[-1] == full.index[-1]
+    daily = pd.DataFrame(dict(open=1., high=1., low=1., close=1., volume=1.), index=pd.DatetimeIndex([day], name='date'))
+    for minutes, expected in ((1, set()), (15, {'FUND'})):
+        now = day.tz_localize('Asia/Kolkata')+pd.Timedelta(hours=15, minutes=30+minutes)
+        cache.catalog['etfs'].clear()
+        runner.atomic_json(cache.root/'catalog.local.json', cache.catalog)
+        cache.ingest('etfs', 'FUND', daily, available_at=now, source='rupeezy_history', now=now)
+        assert set(runner.etf_loader(cache.root, ['FUND'])(day)[0]) == expected
+
+
+def test_scanner_skips_a_stock_saved_before_the_last_close(tmp_path):
+    save(tmp_path, 'TEST', history())
+    scanner = make_test_scanner(tmp_path, ['TEST'])
+    for saved, issues in (('2026-10-07T13:00:00+05:30', dict(TEST='previous_session_incomplete')), ('2026-10-07T15:45:00+05:30', {})):
+        (tmp_path/'catalog.local.json').write_text(json.dumps(dict(stocks=dict(TEST=dict(available_at=saved)))))
+        scanner.reload(at('09:00:00'))
+        assert scanner.issues == issues
+
+
+def test_redo_etf_review_withdraws_only_unused_picks(tmp_path, monkeypatch, capsys):
+    paper, _ = build(tmp_path)
+    ledger, now = paper.ledger, at('16:10:00')
+    monkeypatch.setattr(runner, 'RUNTIME', tmp_path/'runtime')
+    monkeypatch.setattr(runner, 'PAPER', tmp_path)
+    monkeypatch.setattr(runner, 'JOURNAL', tmp_path/'paper.sqlite3')
+    monkeypatch.setattr(runner, 'paper_calendar', lambda: CALENDAR)
+    monkeypatch.setattr(runner, 'now_ist', lambda: now)
+    pick = decision('etf', 'BANKBEES', 'BUY', 'weekly_rotation', at('15:30:00'), CALENDAR)
+    other = decision('swing', 'TEST', 'BUY', 'x', at('15:30:00'), CALENDAR)
+    for signal in (pick, other):
+        paper.runtime.queue(signal)
+    ledger._put('paper_model', 'etf_review', dict(day='2026-10-08'))
+    ledger.db.commit()
+    assert runner.redo_etf_review() == 0 and 'BANKBEES' in capsys.readouterr().out
+    assert [s['symbol'] for s in paper.runtime.pending_signals()] == ['TEST']
+    assert ledger._get('paper_model', 'etf_review') is None and len(list((tmp_path/'backups').glob('*.sqlite3'))) == 1
+    paper.runtime.queue(dict(pick, score=2.))  # The same fund can be picked again with new details.
+    ledger._put('paper_model', 'etf_review', dict(day='2026-10-08'))
+    ledger.db.commit()
+    paper.runtime._state(pick['signal_id'], 'RESERVED_PAPER_INTENT')
+    with pytest.raises(ValueError, match='already been used'):
+        runner.redo_etf_review()
+    now = pd.Timestamp('2026-10-09 09:15:00', tz='Asia/Kolkata')
+    assert runner.redo_etf_review() == 2
+
+
 def history(sessions=85, volume=400_000, seed=4):
     days = CALENDAR.sessions[CALENDAR.sessions < DAY.tz_localize(None)][-sessions:]
     index = pd.DatetimeIndex([t for d in days for t in pd.date_range(d.tz_localize('Asia/Kolkata')+pd.Timedelta(hours=9, minutes=15), periods=375, freq='min')], name='timestamp')

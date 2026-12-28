@@ -39,7 +39,9 @@ Files are under `runtime/rupeezy/paper-live/`: `forward.sqlite3` (the account; k
 - Rupeezy's feed can omit daily price limits. Paper orders then stay inside the current bid and ask.
 - Some of Rupeezy's older first-of-session candles open outside their own high-low range. A minute with negative volume, followed by a false spike at least as large, also appears now and then. Since NSE's closing auction began on 3 August 2026, some days also show restated volume after 15:15. The opening candles, both minutes of a volume dip, and the candles from 15:15 on a day with restated volume are left out, not repaired, so the 15-minute and hourly bars containing them are missing too. Any other invalid candle still rejects that stock's download.
 - A candle minute seen only partly is left out until official history fills it.
-- If fewer than all ETFs have yesterday's price by 9:14, the review uses the available ones, provided at least half are present.
+- Prices count as final only if saved at least 10 minutes after the close. The catch-up fetches anything older again, and stocks it could not refresh are skipped.
+- If some ETFs still lack yesterday's final price at 9:14, the review uses the available ones, provided at least half are present. It never runs early with a partial list.
+- `redo-etf-review` withdraws the last review's unused picks, after backing up the account, so the next session picks again. It refuses while a session is running or once those picks could have traded.
 
 ## 2027 calendar
 

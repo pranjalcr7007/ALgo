@@ -25,6 +25,15 @@ SOURCE_ID = 4  # Same ID that data/canonical used for Rupeezy.
 MIN_OVERLAP_SESSIONS = 10
 
 
+def false_spikes(quarantine):
+    """Rupeezy follows a negative-volume minute with a matching false volume spike."""
+    if not quarantine.exists():
+        return []
+    bad = pd.read_parquet(quarantine)
+    dips = bad.loc[bad.dq_reason.str.contains('invalid_volume') & bad.volume.lt(0), 'timestamp']
+    return pd.to_datetime(dips + 60, unit='s', utc=True).dt.tz_convert(IST)
+
+
 def load_rupeezy(cache, history, symbol, ticker):
     """Join the paper-trading cache and the collector's monthly files for one stock."""
     paths = sorted((history / 'history-1m' / f'NSE_{ticker}').glob('*.parquet')) if history else []
@@ -35,8 +44,9 @@ def load_rupeezy(cache, history, symbol, ticker):
     frames, rejected = [], 0
     for path in paths:
         good, bad = clean_minutes(pd.read_parquet(path))
-        frames.append(good[COLS])
-        rejected += len(bad)
+        spikes = false_spikes(path.with_suffix('.quarantine.parquet'))
+        frames.append(good.loc[~good.index.isin(spikes), COLS])
+        rejected += len(bad) + int(good.index.isin(spikes).sum())
     if not frames:
         return pd.DataFrame(), [], 0
     joined = pd.concat(frames)

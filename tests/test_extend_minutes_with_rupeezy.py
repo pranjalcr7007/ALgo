@@ -54,3 +54,15 @@ def test_extension_joins_rescales_and_refuses_unexplained_prices(built):
     assert odd.index.max().year == 2025
     assert str(new.index.min().date()) == '2025-10-01'
     assert not same.index.duplicated().any()
+
+
+def test_minute_after_a_negative_volume_is_dropped(tmp_path):
+    folder = tmp_path / 'history-1m/NSE_X'
+    folder.mkdir(parents=True)
+    frame = bars('2025-10-01', '2025-10-01', 50.)
+    frame.iloc[[0, 2]].reset_index().to_parquet(folder / 'a.parquet')
+    dip = frame.iloc[[1]].assign(volume=-9.0, dq_reason='invalid_volume;')
+    dip.insert(0, 'timestamp', [int(dip.index[0].timestamp())])
+    dip.to_parquet(folder / 'a.quarantine.parquet', index=False)
+    joined, _, rejected = extend.load_rupeezy(tmp_path, tmp_path, 'X', 'X')
+    assert list(joined.index) == [frame.index[0]] and rejected == 1

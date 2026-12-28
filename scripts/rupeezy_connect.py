@@ -1,7 +1,9 @@
 """Sign in to Rupeezy from Terminal and save a private session. Never sends orders.
 
-Asks for the API secret with hidden input, opens the Rupeezy login page and catches
-the redirect on 127.0.0.1:8766. Nothing secret is printed.
+The first run asks for the application ID and the API secret (hidden), and keeps them in
+runtime/rupeezy/login.local.json: readable only by this user and ignored by git. Later
+runs reuse them; --new-key replaces them. It then opens the Rupeezy login page and
+catches the redirect on 127.0.0.1:8766. Nothing secret is printed.
 """
 import argparse
 import getpass
@@ -55,26 +57,44 @@ def save_settings(path, app, secret, callback):
     os.replace(temporary, path)
 
 
+def key_details(settings, new_key=False, application_id=None):
+    """Return the saved application ID and secret, or ask for them."""
+    if not new_key:
+        try:
+            app, secret, _ = load_settings(settings)
+            if application_id in (None, app):
+                print(f'Using the saved API key for {app}. To change it, add --new-key.')
+                return app, secret
+        except FileNotFoundError:
+            pass
+        except BrokerCheckError as error:
+            print(f'The saved API key cannot be used ({error}), so please enter it again.')
+    app = application_id or input('Rupeezy application ID: ').strip()
+    secret = getpass.getpass('Rupeezy API secret (hidden as you type): ').strip()
+    return app, secret
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--application-id', default='dev_Zh8UGNrE')
+    parser.add_argument('--new-key', action='store_true', help='Replace the saved application ID and API secret')
+    parser.add_argument('--application-id', help='Application ID, if you prefer not to type it when asked')
     parser.add_argument('--folder', type=Path, default=ROOT / 'runtime/rupeezy')
     args = parser.parse_args()
     if not sys.stdin.isatty():
         parser.error('Run this yourself in Terminal so the secret stays hidden')
-    secret = getpass.getpass('Rupeezy API secret (hidden as you type): ').strip()
-    if not secret:
-        parser.error('The API secret is required')
+    settings = args.folder / 'login.local.json'
+    app, secret = key_details(settings, args.new_key, args.application_id)
+    if not app or not secret:
+        parser.error('The application ID and API secret are required')
     with HTTPServer(('127.0.0.1', 8766), BaseHTTPRequestHandler) as server:
-        login = 'https://flow.rupeezy.in?' + urlencode({'applicationId': args.application_id})
+        login = 'https://flow.rupeezy.in?' + urlencode({'applicationId': app})
         print(f'Opening {login}\nSign in there. This waits up to 5 minutes.')
         webbrowser.open(login)
         callback = wait_for_callback(server, 300)
     if callback is None:
         print('No login arrived. Check that the app redirect URL is http://127.0.0.1:8766/callback, then try again.')
         return 2
-    settings = args.folder / 'login.local.json'
-    save_settings(settings, args.application_id, secret, 'http://127.0.0.1:8766' + callback)
+    save_settings(settings, app, secret, 'http://127.0.0.1:8766' + callback)
     client = None
     try:
         app, secret, auth = load_settings(settings)
@@ -83,6 +103,7 @@ def main():
         client.save_session(args.folder / 'session.local.json')
     except BrokerCheckError as error:
         print(f'Rupeezy login failed: {error}. No orders sent.')
+        print('If the application ID or secret is wrong, run this again with --new-key.')
         return 2
     finally:
         if client:

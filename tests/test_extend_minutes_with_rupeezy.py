@@ -1,0 +1,56 @@
+import hashlib
+import sys
+
+import pandas as pd
+import pytest
+
+from nifty_strategy.data import read_symbol
+from scripts import extend_minutes_with_rupeezy as extend
+from scripts.build_canonical_data import dump, sha
+
+
+def bars(first, last, price, volume=100):
+    days = pd.bdate_range(first, last)
+    index = pd.DatetimeIndex([d + pd.Timedelta(minutes=555 + m) for d in days for m in range(3)],
+        name='timestamp').tz_localize(extend.IST)
+    return pd.DataFrame(dict(open=price, high=price, low=price, close=price, volume=volume), index=index)
+
+
+@pytest.fixture
+def built(tmp_path, monkeypatch):
+    base, cache = tmp_path / 'base', tmp_path / 'cache'
+    cache.mkdir()
+    files = {}
+    for symbol in ('SAME', 'SPLIT', 'ODD'):
+        for month, part in extend.months(bars('2025-11-03', '2025-12-31', 200.).assign(_source_id=5)):
+            path = base / 'stocks/minute' / symbol / f'{month}.parquet'
+            path.parent.mkdir(parents=True, exist_ok=True)
+            part.to_parquet(path)
+            files[str(path.relative_to(base))] = dict(sha256=sha(path), rows=len(part))
+    dump(base / 'manifest.json', dict(status='complete', scope='test', policy={}, files=files))
+    for symbol, price in dict(SAME=200., SPLIT=100., ODD=170., NEW=50.).items():
+        bars('2025-12-01', '2026-01-09', price).to_parquet(cache / f'{symbol}.parquet')
+    older = tmp_path / 'history/history-1m/NSE_NEW'
+    older.mkdir(parents=True)
+    bars('2025-10-01', '2025-11-28', 50.).reset_index().to_parquet(older / '20251001-1.parquet')
+    universe = tmp_path / 'universe.csv'
+    universe.write_text('symbol\nSAME\nSPLIT\nODD\nNEW\nDUMMYHEG\n')
+    before = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in base.rglob('*.parquet')}
+    monkeypatch.setattr(sys, 'argv', ['x', '--base', str(base), '--cache', str(cache), '--history', str(tmp_path / 'history'),
+        '--universe', str(universe), '--until', '2026-01-08', '--out', str(tmp_path / 'out')])
+    extend.main()
+    assert before == {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in base.rglob('*.parquet')}
+    return tmp_path / 'out'
+
+
+def test_extension_joins_rescales_and_refuses_unexplained_prices(built):
+    quality = pd.read_csv(built / 'extension-quality.csv').set_index('symbol')
+    assert quality.status.to_dict() == dict(SAME='same_basis', SPLIT='later_split_applied',
+        ODD='unexplained_price_basis', NEW='rupeezy_only')
+    root = built / 'stocks/minute'
+    same, split, odd, new = (read_symbol(root, s) for s in ('SAME', 'SPLIT', 'ODD', 'NEW'))
+    assert str(same.index.max().date()) == '2026-01-08' and same.close.eq(200).all()
+    assert split.close.eq(100).all() and split.volume.loc[:'2025-12-31'].eq(200).all()
+    assert odd.index.max().year == 2025
+    assert str(new.index.min().date()) == '2025-10-01'
+    assert not same.index.duplicated().any()

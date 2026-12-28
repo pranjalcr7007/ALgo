@@ -28,7 +28,8 @@ RESERVE = 3 * 1024**3
 NEAR = 5  # Sessions on each side of a gap that set the price scale.
 SAME_SCALE = .005
 MAX_HOLE = 10  # Older history is added only back to the first break longer than this many sessions.
-AUCTION_START = pd.Timestamp('2026-08-03', tz=IST)  # NSE closing auction: F&O stocks stop trading at 15:15.
+# NSE closing auction: F&O stocks stopped trading at 15:15 until it moved to 15:30 on 7 December.
+AUCTION_START, AUCTION_END = pd.Timestamp('2026-08-03', tz=IST), pd.Timestamp('2026-12-07', tz=IST)
 AUCTION_CLOCK = 15 * 60 + 15
 # Official NSE low and high (daily bhavcopy) for days with candles outside that range.
 NSE_RANGE = {('JWL', '2021-04-27'): (16.50, 17.40)}
@@ -47,9 +48,9 @@ def second_source(path):
 def without_auction(frame):
     """Drop closing-auction prints: the existing data has none, and they are not continuous trading.
 
-    A stock is in the auction when it hardly ever trades from 15:15 to 15:19 after the start date.
+    A stock is in the auction when it hardly ever trades from 15:15 to 15:19 in that period.
     """
-    recent = frame.index >= AUCTION_START
+    recent = (frame.index >= AUCTION_START) & (frame.index < AUCTION_END)
     clock = frame.index.hour * 60 + frame.index.minute
     first = recent & (clock >= AUCTION_CLOCK) & (clock < AUCTION_CLOCK + 5)
     days = frame.index[recent].normalize().nunique()

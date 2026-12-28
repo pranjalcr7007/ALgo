@@ -94,6 +94,8 @@ def test_closing_auction_prints_are_left_out_but_continuous_trading_stays():
     auction = frame.loc[(clock < 915) | (clock == 928)]
     assert gaps.without_auction(auction).index.strftime('%H:%M').max() == '15:14'
     assert len(gaps.without_auction(frame)) == len(frame)
+    later = bars('2026-12-07', '2026-12-08', 100., minutes=375)
+    assert gaps.without_auction(pd.concat([auction, later])).loc['2026-12-07':].equals(later)
 
 
 def test_older_history_stops_at_a_long_break():

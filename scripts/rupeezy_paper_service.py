@@ -3,7 +3,8 @@
 `install` adds a macOS login item that starts by itself, and again after a crash or a
 restart. Each trading day it checks the Rupeezy login from 8:05, opens the login page and
 shows a notification when a new one is needed, then runs `rupeezy_paper.py run`. It also keeps the
-dashboard and its order alerts on. The login itself is always done by you: no password or one-time code is stored.
+dashboard and its order alerts on. You log in yourself, unless you turn on automatic login
+with scripts/rupeezy_autologin.py.
 """
 import argparse
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -29,6 +30,7 @@ from nifty_strategy.paper_session import CLOSE, OPEN
 from nifty_strategy.rupeezy_readonly import BrokerCheckError, load_settings
 from nifty_strategy.runtime_supervisor import RuntimeLease
 from nifty_strategy.strategy import TZ
+from scripts import rupeezy_autologin
 from scripts.rupeezy_connect import PORT, finish_login, login_url, modified, wait_for_callback
 from scripts.rupeezy_paper import JOURNAL, LOGIN_ERRORS, LOGIN_EXIT, RUNNING_EXIT, RUNTIME, connect, now_ist, paper_calendar, python
 
@@ -153,6 +155,12 @@ class Service:
             self.state('offline')
             self.stop.wait(60)
         elif ready == 'login':
+            result = rupeezy_autologin.attempt(self.folder, self.clock())
+            if result == 'ok':
+                notify('Logged in to Rupeezy automatically.')
+                return
+            if result == 'rejected':
+                notify('Rupeezy refused the automatic login, so it is now off.')
             self.wait_for_login()
         else:
             self.state('trading')

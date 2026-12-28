@@ -143,6 +143,17 @@ class RupeezyReadOnly:
         checksum = hashlib.sha256((app + auth + self._secret).encode()).hexdigest()
         response = self._send('POST', '/user/session', payload={
             'applicationId': app, 'token': auth, 'checksum': checksum})
+        return self._accept(response, app, expected_user)
+
+    def authenticate_with_code(self, app, password, code, expected_user='AQ1411'):
+        """Rupeezy's direct login. One call sends one login attempt; never retry it blindly."""
+        self._token = None
+        self._identity = None
+        response = self._send('POST', '/user/login', payload={'client_code': expected_user,
+            'password': password, 'totp': code, 'application_id': app})
+        return self._accept(response, app, expected_user)
+
+    def _accept(self, response, app, expected_user):
         account = response.get('data', {})
         if not isinstance(account, dict) or account.get('user_id') != expected_user:
             raise BrokerCheckError('unexpected_account')

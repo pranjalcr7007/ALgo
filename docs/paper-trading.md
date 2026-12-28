@@ -51,7 +51,9 @@ python scripts/rupeezy_paper_service.py install
 
 This adds a login item that waits for each trading day, runs the command above, saves the closing prices, and keeps the dashboard and its alerts on. It starts again after a crash, and when you log in after a restart. `status` shows what it is doing and `uninstall` removes it. Its log is `runtime/rupeezy/paper-service/service.log`.
 
-- **You still log in to Rupeezy once each trading day.** Rupeezy sessions end at about 8:00. From 8:05 the service opens the login page and sends an alert, repeated until you log in. Log in before 9:00 so nothing is missed. It never stores your password or one-time code.
+- **You still log in to Rupeezy once each trading day.** Rupeezy sessions end at about 8:00. From 8:05 the service opens the login page and sends an alert, repeated until you log in. Log in before 9:00 so nothing is missed. It stores no password unless you turn on automatic login.
+- **Automatic login is optional.** `python scripts/rupeezy_autologin.py setup` puts your Rupeezy password and authenticator setup key in the Mac's Keychain; macOS asks for them itself. Anyone with access to your unlocked Mac could then log in to your broker account. `test` tries one login after market hours, and `off` deletes both.
+- One automatic login is tried a day. If it is refused, automatic login turns itself off; either way the login page opens as usual. It uses Rupeezy's `/user/login`, which their own Python package (2.1.9) marks as "Depricating Soon", so it may stop working.
 - `rupeezy_connect.py` and `rupeezy_paper.py run` still work. If the service is already waiting or running, they say so and do not start a second copy.
 - The Mac must be on, logged in and online, with the lid open. On mains power the service stops it from going to sleep when idle. On battery it does so only on trading days, from 8:05 until the closing prices are saved. It cannot wake a sleeping Mac.
 

@@ -35,6 +35,7 @@ def second_source(path):
         return pd.DataFrame(columns=COLS)
     good, _ = clean_minutes(pd.read_parquet(path))
     good = good.loc[good.volume > 0, COLS]
+    good = good.astype({c: 'float64' for c in COLS[:4]}).round(2)  # Published in single precision.
     return good.loc[~good.index.duplicated()].sort_index()
 
 

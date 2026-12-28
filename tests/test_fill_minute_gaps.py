@@ -46,7 +46,7 @@ def built(tmp_path, monkeypatch):
     mock.index = mock.index + pd.Timedelta(days=5)  # A Saturday.
     for symbol, frame in dict(FULL=pd.concat([quiet, mock]), SPLIT=whole.assign(open=100., high=100., low=100., close=100.),
             WRONG=whole, STEP=whole, THIN=whole).items():
-        frame.reset_index().to_parquet(donor / f'{symbol}.parquet')
+        frame.astype({c: 'float32' for c in ('open', 'high', 'low', 'close')}).reset_index().to_parquet(donor / f'{symbol}.parquet')
     dump(donor.parent / 'manifest.json', {})
     before = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in base.rglob('*.parquet')}
     monkeypatch.setattr(sys, 'argv', ['x', '--base', str(base), '--donor', str(donor), '--renamed', '', '--rupeezy-tail', '',
@@ -76,6 +76,12 @@ def test_gap_stays_empty_when_sources_disagree_or_have_nothing(built):
     assert '2026-06-01' not in read_symbol(built, 'ALONE').index.strftime('%Y-%m-%d')
     report = pd.read_csv(built.parents[1] / 'gap-fill-report.csv').set_index('symbol')
     assert report.loc['STEP', 'status'].str.startswith('scale_differs').all()
+
+
+def test_single_precision_prices_are_restored_to_paise(tmp_path):
+    frame = bars('2026-06-01', '2026-06-01', 1234.35).astype({c: 'float32' for c in ('open', 'high', 'low', 'close')})
+    frame.reset_index().to_parquet(tmp_path / 'x.parquet')
+    assert gaps.second_source(tmp_path / 'x.parquet').close.eq(1234.35).all()
 
 
 def test_only_shards_that_can_hold_the_stock_are_read():

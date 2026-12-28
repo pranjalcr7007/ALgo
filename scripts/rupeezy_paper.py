@@ -39,6 +39,7 @@ SPECS = RUNTIME/'live/instruments.local.json'
 JOURNAL, STATUS = PAPER/'forward.sqlite3', PAPER/'status.local.json'
 BACKFILL = PAPER/'backfill.local.json'
 CONFIG = ROOT/'config/rupeezy-production.json'
+PAPER_UNIVERSE = ROOT/'config/paper-universe.csv'
 LOGIN_ERRORS = {'auth_code_invalid_or_expired', 'broker_http_401', 'broker_http_403', 'session_file_invalid',
     'session_file_not_private', 'credentials_file_invalid', 'credentials_file_permissions_not_private'}
 STOP_ERRORS = LOGIN_ERRORS | {'disk_reserve_reached', 'conservative_daily_request_budget_reached', 'session_rate_state_invalid'}
@@ -62,8 +63,18 @@ def production_config():
     return config
 
 
+def stock_list():
+    """The archive's list, or the committed copy when the price archive is not on this computer."""
+    return UNIVERSE if UNIVERSE.exists() else PAPER_UNIVERSE
+
+
+def quarterly_results():
+    """None skips the quarterly veto, as the configured policy does for any missing record."""
+    return load_quarters(QUARTERS) if QUARTERS.exists() else None
+
+
 def universe(config):
-    stocks = pd.read_csv(UNIVERSE).symbol.astype(str).tolist()
+    stocks = pd.read_csv(stock_list()).symbol.astype(str).tolist()
     return stocks, [s for s in ETFS if s not in config['etf_excluded_symbols']]
 
 
@@ -242,7 +253,7 @@ def history(once):
 
 
 def make_scanner(config, sessions, source, cache_root, stocks):
-    engine = LiveSignalEngine(config, ROOT/config['signal_config'], SessionCalendar(sessions, source=source), load_quarters(QUARTERS))
+    engine = LiveSignalEngine(config, ROOT/config['signal_config'], SessionCalendar(sessions, source=source), quarterly_results())
     return SwingScanner(engine, cache_root, stocks)
 
 
@@ -309,7 +320,8 @@ def session():
                 scanner.bars(updates)
             paper = PaperSession(runtime, broker, scanner, margins, log, connected_at=now_ist(),
                 load_etfs=etf_loader(CACHE, etfs), bar_log=bar_log, status_path=STATUS, backfill_path=BACKFILL)
-            log('session_started', started, symbols=len(wanted), resumed_candle_batches=len(saved))
+            log('session_started', started, symbols=len(wanted), resumed_candle_batches=len(saved),
+                quarterly_check=QUARTERS.exists())
             lease.update(status='observing')
             for name in (signal.SIGINT, signal.SIGTERM):
                 signal.signal(name, lambda *_: stopping.append(True))
@@ -377,7 +389,7 @@ def python(*arguments):
 
 
 def prepare_instruments():
-    code = subprocess.run(python('rupeezy_prepare_instruments.py'), cwd=ROOT, stdout=subprocess.DEVNULL,
+    code = subprocess.run(python('rupeezy_prepare_instruments.py', '--stocks', str(stock_list())), cwd=ROOT, stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL).returncode
     if code and not SPECS.exists():
         print('Could not download the instrument list, and there is no earlier copy to use.')
@@ -388,8 +400,7 @@ def prepare_instruments():
 
 
 def login_message():
-    print('Rupeezy login has expired. Log in again, put the new callback URL in '
-        'runtime/rupeezy/login.local.json, run scripts/rupeezy_refresh_session.py, then start again.')
+    print('Rupeezy login is missing or has expired. Run scripts/rupeezy_connect.py, then start again.')
 
 
 def prepare():

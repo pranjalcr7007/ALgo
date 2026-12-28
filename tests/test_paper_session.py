@@ -340,3 +340,22 @@ def test_calendar_continues_into_2027_and_no_order_transport_is_imported():
     for path in ('scripts/rupeezy_paper.py', 'nifty_strategy/paper_session.py'):
         text = (ROOT/path).read_text()
         assert 'MutationTransport' not in text and '/trading/orders' not in text
+
+
+def test_runs_without_the_price_archive_files(tmp_path, monkeypatch):
+    from scripts import rupeezy_paper
+    monkeypatch.setattr(rupeezy_paper, 'UNIVERSE', tmp_path/'universe.csv')
+    monkeypatch.setattr(rupeezy_paper, 'QUARTERS', tmp_path/'quarters.csv')
+    stocks, etfs = rupeezy_paper.universe(rupeezy_paper.production_config())
+    listed = pd.read_csv(rupeezy_paper.stock_list())
+    assert len(stocks) == 500 and len(etfs) == 43 and 'DUMMYHEG' not in stocks
+    assert listed.symbol.is_unique and listed['isin'].str.fullmatch('INE[A-Z0-9]{9}').all()
+    assert rupeezy_paper.quarterly_results() is None
+
+
+def test_daily_report_says_when_the_quarterly_check_is_off(tmp_path):
+    paper, _ = build(tmp_path)
+    line = 'Quarterly results check: off'
+    started = dict(event='session_started', at='2026-10-08T09:00:00+05:30')
+    assert line in daily_report(paper.ledger, [dict(started, quarterly_check=False)], '2026-10-08')[1]
+    assert line not in daily_report(paper.ledger, [dict(started, quarterly_check=True)], '2026-10-08')[1]

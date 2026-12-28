@@ -4,13 +4,15 @@ Runs the swing and ETF strategies on live Rupeezy prices with simulated money. I
 
 ## Setup
 
-Install the dependencies and put a fresh Rupeezy login in place (`scripts/rupeezy_refresh_session.py`). The first history download can take 10 minutes or more:
+Install the dependencies and log in to Rupeezy with `python scripts/rupeezy_connect.py`. The first history download can take 10 minutes or more:
 
 ```bash
 python scripts/rupeezy_paper.py prepare
 ```
 
 Stocks with no existing price history need about 15 requests each, so a completely empty history takes over two hours.
+
+If `data/canonical` is missing, the runner uses the stock list in `config/paper-universe.csv` (the configured Nifty 500 list with ISINs from NSE's equity list on 28 December 2026). ICICIPRULI is listed under its new symbol, ICICILIFE, and the placeholder DUMMYHEG is left out. Without `data/canonical/fundamentals/screener_historical_quarters.csv`, the quarterly results check is skipped for every stock and the daily report says so.
 
 ## Every trading day
 

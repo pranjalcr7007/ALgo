@@ -586,6 +586,8 @@ def daily_report(ledger, events, day):
         lines += [f'- Stocks checked in the last scan: {latest["checked"]}',
             f'- Skipped for missing history: {sum(latest["skipped"].values())}',
             f'- Slowest scan: {summary["slowest_scan_seconds"]:.1f} seconds']
+    if any(e['event'] == 'session_started' and e.get('quarterly_check') is False for e in events):
+        lines += ['- Quarterly results check: off, because the results file is missing. Stocks it would block can be bought.']
     lines += ['', "Today's candles come from sampled live quotes, so some signals can differ from official candles.", '']
     return summary, '\n'.join(lines)
 

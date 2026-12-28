@@ -127,8 +127,20 @@ def connect():
     return client
 
 
+def unusable(bad, rows, category):
+    """Leave out a few candles whose prices contradict each other; reject any other fault.
+
+    Rupeezy's older first-of-session candles can open outside their own high-low range.
+    They are excluded, never repaired, as in the archive used for backtests.
+    """
+    reasons = sorted({r for text in bad.dq_reason for r in text.split(';') if r}) if len(bad) else []
+    if reasons and (category != 'stocks' or reasons != ['invalid_ohlc'] or len(bad) > max(5, rows*.01)):
+        raise ValueError('invalid_provider_candles: '+', '.join(reasons))
+    return len(bad)
+
+
 def fetch(client, ticker, category, start, now, calendar):
-    frames = []
+    frames, excluded = [], 0
     windows = ([(int(start.timestamp()), int(now.timestamp()))] if category == 'etfs'
         else month_windows(str(start.date()), str(now.date())))
     for begin, end in windows:
@@ -138,8 +150,7 @@ def fetch(client, ticker, category, start, now, calendar):
         body = client.request('GET', '/data/history', params=dict(ticker=ticker,
             resolution='1' if category == 'stocks' else '1D', **{'from': begin, 'to': end}))
         clean, bad, _ = parse_history(body, begin, end)
-        if len(bad):
-            raise ValueError('invalid_provider_candles')
+        excluded += unusable(bad, len(clean)+len(bad), category)
         if len(clean):
             frames.append(clean)
     if not frames:
@@ -150,18 +161,25 @@ def fetch(client, ticker, category, start, now, calendar):
         return frame.loc[frame.index.isin(calendar.sessions)]
     # The newest minutes can still be revised by the provider.
     frame = frame.loc[frame.index < now.floor('min')-pd.Timedelta(minutes=2)].between_time('09:15', '15:29')
-    return frame.loc[frame.index.tz_localize(None).normalize().isin(calendar.sessions)]
+    frame = frame.loc[frame.index.tz_localize(None).normalize().isin(calendar.sessions)]
+    frame.attrs['excluded'] = excluded
+    return frame
 
 
 def update_symbol(client, cache, category, symbol, spec, *, now=None, rebuild_allowed=True):
     """Extend history; if the overlap was adjusted, rebuild that symbol from one source."""
     now = now or now_ist()
     prior = cache.catalog[category].get(symbol)
+
+    def save(frame):
+        item = cache.ingest(category, symbol, frame, available_at=now, source='rupeezy_history', now=now)
+        return dict(item, excluded=frame.attrs.get('excluded', 0))
+
     if prior:
         start = pd.Timestamp(prior['last']).tz_localize(None).normalize().tz_localize(TZ)-pd.Timedelta(days=7)
         frame = fetch(client, spec['ticker'], category, start, now, cache.calendar)
         try:
-            return cache.ingest(category, symbol, frame, available_at=now, source='rupeezy_history', now=now)
+            return save(frame)
         except ValueError as exc:
             if 'overlap' not in str(exc) or not rebuild_allowed:
                 raise
@@ -174,7 +192,7 @@ def update_symbol(client, cache, category, symbol, spec, *, now=None, rebuild_al
         cache.catalog[category].pop(symbol)
         atomic_json(cache.root/'catalog.local.json', cache.catalog)
         Path(prior['path']).unlink(missing_ok=True)
-    return cache.ingest(category, symbol, frame, available_at=now, source='rupeezy_history', now=now)
+    return save(frame)
 
 
 def stale(cache, now):
@@ -209,8 +227,9 @@ def history(once):
                     ensure_space(cache.root, LIVE_CACHE_RESERVE_BYTES)
                     if symbol not in specs:
                         raise ValueError('instrument_unavailable')
-                    update_symbol(client, cache, category, symbol, specs[symbol], rebuild_allowed=rebuild_allowed)
-                    results[category+':'+symbol] = 'updated'
+                    item = update_symbol(client, cache, category, symbol, specs[symbol], rebuild_allowed=rebuild_allowed)
+                    results[category+':'+symbol] = ('updated' if not item['excluded'] else
+                        f'updated; left out {item["excluded"]} invalid candles')
                 except BrokerCheckError as exc:
                     if str(exc) in STOP_ERRORS:
                         raise

@@ -37,6 +37,7 @@ Files are under `runtime/rupeezy/paper-live/`: `forward.sqlite3` (the account; k
 - Today's candles are built from sampled quotes. They can differ from official candles, so some signals will differ. Official candles replace them when available.
 - Queue position, market impact and broker rejections are not simulated.
 - Rupeezy's feed can omit daily price limits. Paper orders then stay inside the current bid and ask.
+- Some of Rupeezy's older first-of-session candles open outside their own high-low range. They are left out, not repaired, so the 15-minute and hourly bars containing them are missing too. Any other invalid candle still rejects that stock's download.
 - A candle minute seen only partly is left out until official history fills it.
 - If fewer than all ETFs have yesterday's price by 9:14, the review uses the available ones, provided at least half are present.
 

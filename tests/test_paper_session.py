@@ -319,6 +319,25 @@ def test_history_extends_and_rebuilds_after_a_price_adjustment(tmp_path):
     assert saved.close.iloc[-1] == pytest.approx(halved.close.iloc[-1]) and saved.close.iloc[0] == pytest.approx(halved.close.iloc[0])
 
 
+def test_history_leaves_out_contradictory_opening_candles_only(tmp_path):
+    full = history(30)
+    cache = runner.open_cache(CALENDAR, ['TEST'], ['FUND'], tmp_path/'paper', tmp_path/'none')
+    opening = full.index[full.index.strftime('%H:%M') == '09:15'][:3]
+    damaged = full.copy()
+    damaged.loc[opening, 'open'] = damaged.loc[opening, 'high']+1
+    item = runner.update_symbol(HistoryClient(damaged), cache, 'stocks', 'TEST', dict(ticker='NSE:TEST'), now=at('08:00:00'))
+    saved = pd.read_parquet(item['path'])
+    assert item['excluded'] == 3 and not saved.index.isin(opening).any()
+    kept = full.loc[saved.index]
+    assert np.allclose(saved.close, kept.close) and np.allclose(saved.open, kept.open)
+    negative, many = damaged.copy(), full.copy()
+    negative.loc[opening, 'volume'] = -1
+    many['open'] = many.high+1
+    for frame, reason in ((negative, 'invalid_volume'), (many, 'invalid_ohlc')):
+        with pytest.raises(ValueError, match=reason):
+            runner.fetch(HistoryClient(frame), 'NSE:TEST', 'stocks', full.index[0], at('08:00:00'), CALENDAR)
+
+
 def test_paper_cache_never_changes_the_live_cache(tmp_path):
     full, now = history(30), at('08:00:00')
     live = LiveMarketCache(tmp_path/'live', CALENDAR, ['TEST'], ['FUND'], reserve_bytes=0)

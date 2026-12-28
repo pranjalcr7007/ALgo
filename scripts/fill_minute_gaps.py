@@ -27,16 +27,53 @@ SOURCES = {'5': 'IndianMarkets_DataBackfill (GitHub)', '4': 'Rupeezy', '6': 'Ups
 RESERVE = 3 * 1024**3
 NEAR = 5  # Sessions on each side of a gap that set the price scale.
 SAME_SCALE = .005
+MAX_HOLE = 10  # Older history is added only back to the first break longer than this many sessions.
+AUCTION_START = pd.Timestamp('2026-08-03', tz=IST)  # NSE closing auction: F&O stocks stop trading at 15:15.
+AUCTION_CLOCK = 15 * 60 + 15
+# Official NSE low and high (daily bhavcopy) for days with candles outside that range.
+NSE_RANGE = {('JWL', '2021-04-27'): (16.50, 17.40)}
 MIN_SHARED = 30  # Minutes both sources need in a session before it can set the scale.
 
 
 def second_source(path):
     if not path.exists():
-        return pd.DataFrame(columns=COLS)
+        return pd.DataFrame(columns=COLS, index=pd.DatetimeIndex([], tz=IST))
     good, _ = clean_minutes(pd.read_parquet(path))
     good = good.loc[good.volume > 0, COLS]
     good = good.astype({c: 'float64' for c in COLS[:4]}).round(2)  # Published in single precision.
     return good.loc[~good.index.duplicated()].sort_index()
+
+
+def without_auction(frame):
+    """Drop closing-auction prints: the existing data has none, and they are not continuous trading.
+
+    A stock is in the auction when it hardly ever trades from 15:15 to 15:19 after the start date.
+    """
+    recent = frame.index >= AUCTION_START
+    clock = frame.index.hour * 60 + frame.index.minute
+    first = recent & (clock >= AUCTION_CLOCK) & (clock < AUCTION_CLOCK + 5)
+    days = frame.index[recent].normalize().nunique()
+    if not days or frame.index[first].normalize().nunique() > .1 * days:
+        return frame
+    return frame.loc[~(recent & (clock >= AUCTION_CLOCK))]
+
+
+def unbroken_history(new, start, sessions):
+    """Drop sessions older than the last long break before our own first session."""
+    calendar = pd.Series(range(len(sessions)), index=sessions.sort_values())
+    held = new.index.normalize().unique()
+    held = held[held < start]
+    places = calendar.reindex(held.append(pd.DatetimeIndex([start]))).dropna()
+    breaks = places.index[places.diff() > MAX_HOLE + 1]
+    return new.loc[new.index >= breaks[-1]] if len(breaks) else new
+
+
+def outside_official_range(frame, symbol):
+    bad = np.zeros(len(frame), bool)
+    for (name, day), (low, high) in NSE_RANGE.items():
+        if name == symbol:
+            bad |= (frame.index.strftime('%Y-%m-%d') == day) & ((frame.high > high) | (frame.low < low)).to_numpy()
+    return bad
 
 
 def session_scale(old, new):
@@ -84,7 +121,7 @@ def fill(old, new, source_id, sessions):
     """Return (added candles, one report row per session or month touched)."""
     if old.empty or new.empty:
         return pd.DataFrame(), []
-    new = new.loc[new.index.normalize().isin(sessions)]
+    new = unbroken_history(new.loc[new.index.normalize().isin(sessions)], old.index[0].normalize(), sessions)
     scales = session_scale(old, new)
     held = set(old.index.normalize())
     fresh = new.loc[~new.index.isin(old.index)]
@@ -112,10 +149,12 @@ def fill_symbol(job):
     paths = {p.stem: p for p in sorted((base / relative).glob('????-??.parquet'))}
     old = pd.concat([pd.read_parquet(p) for p in paths.values()]).sort_index()
     bad = old.index.normalize().isin(pd.to_datetime(dropped).tz_localize(IST)) if dropped else np.zeros(len(old), bool)
-    touched = set(old.index[bad].strftime('%Y-%m'))
-    old = old.loc[~bad]
-    parts, rows = [old], [dict(date=d, kind='dropped', minutes=int(bad.sum()), status='wrong_price_scale') for d in dropped]
-    sources = [(second_source(donor), SOURCE_ID)]
+    impossible = outside_official_range(old, symbol) & ~bad
+    touched = set(old.index[bad | impossible].strftime('%Y-%m'))
+    rows = [dict(date=d, kind='dropped', minutes=int(bad.sum()), status='wrong_price_scale') for d in dropped]
+    rows += [dict(date=t.date(), kind='dropped', minutes=1, status='outside_nse_day_range') for t in old.index[impossible]]
+    old = old.loc[~(bad | impossible)]
+    sources = [(without_auction(second_source(donor)), SOURCE_ID)]
     if cache is not None:
         fresh, _, _ = load_rupeezy(cache[0], Path('/nonexistent'), symbol, cache[1])
         sources.append((fresh, RUPEEZY_ID))

@@ -44,7 +44,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--universe', type=Path, default=Path('config/nifty500.csv'))
     parser.add_argument('--symbols', default='', help='Comma-separated; overrides --universe')
-    parser.add_argument('--also', default='ICICIPRULI', help='Comma-separated extra symbols, such as old names')
+    parser.add_argument('--also', default='ICICIPRULI,ICICILIFE', help='Comma-separated extra symbols, such as old names')
     parser.add_argument('--out', type=Path, default=Path('data/external/huggingface-upstox-488771a'))
     args = parser.parse_args()
     listed = args.symbols.split(',') if args.symbols else [

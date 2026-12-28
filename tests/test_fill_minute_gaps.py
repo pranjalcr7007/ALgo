@@ -88,6 +88,30 @@ def test_single_precision_prices_are_restored_to_paise(tmp_path):
     assert gaps.second_source(tmp_path / 'x.parquet').close.eq(1234.35).all()
 
 
+def test_closing_auction_prints_are_left_out_but_continuous_trading_stays():
+    frame = bars('2026-08-03', '2026-08-07', 100., minutes=375)
+    clock = frame.index.hour * 60 + frame.index.minute
+    auction = frame.loc[(clock < 915) | (clock == 928)]
+    assert gaps.without_auction(auction).index.strftime('%H:%M').max() == '15:14'
+    assert len(gaps.without_auction(frame)) == len(frame)
+
+
+def test_older_history_stops_at_a_long_break():
+    whole = bars('2026-01-01', '2026-03-31', 100., minutes=1)
+    sessions = pd.DatetimeIndex(whole.index.normalize().unique())
+    broken = without(whole, '2026-01-20', '2026-02-10')
+    start = pd.Timestamp('2026-03-02', tz=gaps.IST)
+    assert gaps.unbroken_history(broken, start, sessions).index[0].strftime('%Y-%m-%d') == '2026-02-11'
+    assert len(gaps.unbroken_history(whole, start, sessions)) == len(whole)
+
+
+def test_candle_outside_the_official_day_range_is_dropped():
+    frame = bars('2021-04-26', '2021-04-27', 17., minutes=2)
+    frame.iloc[2, 1] = 27.7
+    assert gaps.outside_official_range(frame, 'JWL').tolist() == [False, False, True, False]
+    assert not gaps.outside_official_range(frame, 'OTHER').any()
+
+
 def test_only_shards_that_can_hold_the_stock_are_read():
     ranges = [('a', 'ABB', 'HFCL'), ('b', 'HFCL', 'M&M'), ('c', 'NAVA', 'VEDL')]
     assert files_holding(ranges, 'HFCL') == ['a', 'b'] and files_holding(ranges, 'ZZZ') == []

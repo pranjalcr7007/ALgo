@@ -352,6 +352,38 @@ def test_history_leaves_out_a_volume_dip_and_its_spike(tmp_path):
         runner.fetch(HistoryClient(dip), 'NSE:TEST', 'stocks', full.index[0], at('08:00:00'), CALENDAR)
 
 
+def test_history_asks_for_a_year_at_once_and_falls_back_to_months():
+    full, now = history(100), at('08:00:00')
+    class NoLongRequests(HistoryClient):
+        def request(self, method, path, params):
+            if params['to']-params['from'] > 32*86400:
+                self.calls += 1
+                raise BrokerCheckError('broker_http_500')
+            return super().request(method, path, params)
+    whole, months = HistoryClient(full), NoLongRequests(full)
+    first = runner.fetch(whole, 'NSE:TEST', 'stocks', full.index[0], now, CALENDAR)
+    second = runner.fetch(months, 'NSE:TEST', 'stocks', full.index[0], now, CALENDAR)
+    assert whole.calls == 1 and months.calls > 4
+    pd.testing.assert_frame_equal(first, second)
+    windows = list(runner.year_windows(now-pd.DateOffset(months=15), now))
+    assert len(windows) == 2 and windows[0][1]+1 == windows[1][0] and windows[1][1] == int(now.timestamp())
+    class Expired(HistoryClient):
+        def request(self, *_, **__): raise BrokerCheckError('broker_http_401')
+    with pytest.raises(BrokerCheckError, match='401'):
+        runner.fetch(Expired(full), 'NSE:TEST', 'stocks', full.index[0], now, CALENDAR)
+
+
+def test_one_badly_damaged_month_is_rejected_within_a_long_reply():
+    full = history(100)
+    month = full.index[full.index.strftime('%Y-%m') == full.index[-1].strftime('%Y-%m')]
+    damaged = full.copy()
+    hit = month[:max(6, int(len(month)*.02))]
+    damaged.loc[hit, 'open'] = damaged.loc[hit, 'high']+1
+    assert len(hit) < len(full)*.01
+    with pytest.raises(ValueError, match='invalid_ohlc'):
+        runner.fetch(HistoryClient(damaged), 'NSE:TEST', 'stocks', full.index[0], at('08:00:00'), CALENDAR)
+
+
 def test_paper_cache_never_changes_the_live_cache(tmp_path):
     full, now = history(30), at('08:00:00')
     live = LiveMarketCache(tmp_path/'live', CALENDAR, ['TEST'], ['FUND'], reserve_bytes=0)

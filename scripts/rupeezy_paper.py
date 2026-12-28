@@ -138,8 +138,14 @@ def usable_candles(clean, bad, category):
         return clean, 0
     reasons = sorted({r for text in bad.dq_reason for r in text.split(';') if r})
     prices, dips = bad.loc[bad.dq_reason.eq('invalid_ohlc;')], bad.loc[bad.dq_reason.eq('invalid_volume;')]
-    known = (category == 'stocks' and len(prices)+len(dips) == len(bad) and len(dips) <= 3
-        and len(prices) <= max(5, (len(clean)+len(bad))*.01))
+    known = category == 'stocks' and len(prices)+len(dips) == len(bad)
+    if known:
+        # Limits are per month, so one long reply cannot hide a badly damaged month.
+        month = lambda times: times.dt.tz_convert(TZ).dt.strftime('%Y-%m').value_counts()
+        faults = [month(pd.to_datetime(rows.timestamp, unit='s', utc=True)) for rows in (prices, dips)]
+        good = month(clean.timestamp) if len(clean) else {}
+        known = ((faults[1] <= 3).all()
+            and all(count <= max(5, (good.get(name, 0)+count)*.01) for name, count in faults[0].items()))
     spikes = []
     for row in dips.itertuples():
         after = clean.loc[clean.timestamp.eq(pd.Timestamp(row.timestamp+60, unit='s', tz='UTC'))]
@@ -150,16 +156,40 @@ def usable_candles(clean, bad, category):
     return clean.drop(index=spikes), len(bad)+len(spikes)
 
 
-def fetch(client, ticker, category, start, now, calendar):
-    frames, excluded = [], 0
-    windows = ([(int(start.timestamp()), int(now.timestamp()))] if category == 'etfs'
-        else month_windows(str(start.date()), str(now.date())))
-    for begin, end in windows:
-        end = min(end, int(now.floor('min').timestamp()))
+def year_windows(start, now):
+    """Rupeezy returned complete 12-month minute replies in tests on 28 December 2026."""
+    left = start.normalize()
+    while left <= now:
+        following = left+pd.DateOffset(months=12)
+        yield int(left.timestamp()), min(int(following.timestamp())-1, int(now.floor('min').timestamp()))
+        left = following
+
+
+def replies(client, ticker, category, start, now):
+    def ask(begin, end):
+        return begin, end, client.request('GET', '/data/history', params=dict(ticker=ticker,
+            resolution='1' if category == 'stocks' else '1D', **{'from': begin, 'to': end}))
+    if category == 'etfs':
+        yield ask(int(start.timestamp()), int(now.floor('min').timestamp()))
+        return
+    for begin, end in year_windows(start, now):
         if begin >= end:
             continue
-        body = client.request('GET', '/data/history', params=dict(ticker=ticker,
-            resolution='1' if category == 'stocks' else '1D', **{'from': begin, 'to': end}))
+        try:
+            yield ask(begin, end)
+        except BrokerCheckError as exc:
+            if not str(exc).startswith('broker_http_5'):
+                raise
+            # A 40-month request once failed with a server error, while single months worked.
+            days = [str(pd.Timestamp(v, unit='s', tz='UTC').tz_convert(TZ).date()) for v in (begin, end)]
+            for first, last in month_windows(*days):
+                if first < min(last, end):
+                    yield ask(first, min(last, end))
+
+
+def fetch(client, ticker, category, start, now, calendar):
+    frames, excluded = [], 0
+    for begin, end, body in replies(client, ticker, category, start, now):
         clean, bad, _ = parse_history(body, begin, end)
         clean, left_out = usable_candles(clean, bad, category)
         excluded += left_out

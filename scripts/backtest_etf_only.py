@@ -77,9 +77,9 @@ def load(path, end):
     return frames, sessions, pd.DataFrame(quality)
 
 
-def scores_for(frames, sessions, start):
+def scores_for(frames, sessions, start, frequency='weekly'):
     rows = []
-    for day in review_dates(sessions, 'weekly'):
+    for day in review_dates(sessions, frequency):
         if day >= pd.Timestamp(start):
             rows += [dict(signal_date=str(day.date()), **r) for r in rank_at(frames, day, sessions, universe=list(frames))[0]]
     return pd.DataFrame(rows)

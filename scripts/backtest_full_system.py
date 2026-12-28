@@ -5,6 +5,8 @@ Differences from scripts/backtest_qa_stretch.py, whose canonical inputs were los
 files, Rupeezy margins from the October 2026 list in research/, the quarterly-results veto is off (as in paper
 trading), and a stock may miss up to 3 sessions (or 0.5% of them) and 2% of its minutes. A stock whose data ends early
 is tested until then. `prepare` keeps only the minutes a run can use, so its folder is small enough to move.
+`prepare --october-rules` follows the 5-6 October 2026 research runs instead: buy size is limited by the previous
+minute's volume, and signals do not expire. Add `--quarters` to restore those runs' quarterly-results veto.
 """
 import argparse
 from dataclasses import replace
@@ -18,8 +20,10 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from nifty_strategy import support_resistance
+from nifty_strategy.backtest import execution_frame
 from nifty_strategy.config import load_config
 from nifty_strategy.entry_stretch import entry_features, gated_rows, hourly_stretch
+from nifty_strategy.fundamental_screen import apply_screen, load_quarters
 from nifty_strategy.rupeezy_costs import RupeezyCosts
 from nifty_strategy.shared_etf import SharedETF
 from nifty_strategy.sr_backtest import SR_COLUMNS, ExitPolicy, simulate_sr
@@ -66,7 +70,7 @@ def short_day_levels(minutes, settings):
 
 
 def prepare_symbol(job):
-    root, symbol, out, start, end, sessions, cfg = job
+    root, symbol, out, start, end, sessions, cfg, october, quarters = job
     record = dict(symbol=symbol, status='excluded', signals=0)
     warmup = (start-pd.Timedelta(days=550)).strftime('%Y-%m')
     frame = load_minutes(root, symbol, end, warmup)
@@ -83,7 +87,10 @@ def prepare_symbol(job):
     if record['invalid'] or record['price_jumps'] or record['missing_sessions'] > max(3, .005*len(expected)) or record['minute_coverage'] < .98:
         return record
     frame = validate_minutes(frame)
-    execution = add_hourly_features(production_execution_frame(frame, signals(frame, cfg), sessions), frame)
+    decisions = signals(frame, cfg)
+    if quarters is not None:
+        decisions = apply_screen(decisions, frame, quarters.loc[quarters.symbol.eq(symbol)], 'quality_reversion', max_age_days=cfg.fundamental_max_age_days)
+    execution = add_hourly_features(execution_frame(frame, decisions) if october else production_execution_frame(frame, decisions, sessions), frame)
     execution = execution.loc[execution.timestamp.ge(start)].reset_index(drop=True)
     record.update(status='accepted', signals=int(execution.buy.sum()))
     if record['signals']:
@@ -106,9 +113,10 @@ def prepare(args):
     production = production_parameters(CONFIG)
     cfg = signal_config(production, production['initial_real_capital'])
     symbols = args.symbols or sorted(p.name for p in (args.data/'stocks/minute').iterdir())
+    quarters = load_quarters(args.quarters) if args.quarters else None
     records = []
     with get_context('fork').Pool(args.workers) as pool:
-        jobs = [(args.data, s, cache, pd.Timestamp(args.start, tz=IST), args.end, sessions, cfg) for s in symbols]
+        jobs = [(args.data, s, cache, pd.Timestamp(args.start, tz=IST), args.end, sessions, cfg, args.october_rules, quarters) for s in symbols]
         for i, record in enumerate(pool.imap_unordered(prepare_symbol, jobs), 1):
             records.append(record)
             if i % 25 == 0:
@@ -150,21 +158,24 @@ def run_one(job):
         add_timeline(timeline, pd.date_range(opening, periods=375, freq='min'), start)
     streams['__ETF_CLOCK__'] = clock_rows(timeline, start)
     listed = {r['symbol']: r['lev'] for r in json.loads(LEVERAGE.read_text())['Rupeezy']}
-    if margin_on:
+    if o['uniform']:  # 4x on everything, 14% interest and flat 0.12% fees: the October research model before broker costs
+        margins, leverage, broker = None, 4., None
+    elif margin_on:
         margins = {names.get(s, s): 1/listed.get(s, 1.) for s in [*symbols, *frames]}
         approved = {s for s, m in margins.items() if m < 1}
         leverage = max(1/m for m in margins.values())
     else:
         margins, approved, leverage = {names.get(s, s): 1. for s in [*symbols, *frames]}, set(), 1.
-    broker = RupeezyCosts(approved, margins if margin_on else {}, 'trader')
-    scores = scores_for(frames, sessions, start.tz_localize(None))
-    etf = SharedETF(frames, scores, sessions, leverage=leverage, broker=broker, review_frequency='weekly',
-        margin_fractions={s: margins[s] for s in frames} if margin_on else None,
+    if not o['uniform']:
+        broker = RupeezyCosts(approved, margins if margin_on else {}, 'trader')
+    scores = scores_for(frames, sessions, start.tz_localize(None), o['review'])
+    etf = SharedETF(frames, scores, sessions, leverage=leverage, broker=broker, review_frequency=o['review'],
+        margin_fractions={s: margins[s] for s in frames} if margin_on and margins else None,
         allocation_leverage=production['etf_allocation_reference'] if margin_on else None,
         cash_only_nav_threshold=o['cash_only_threshold'] if margin_on else 1.,
         mtf_eligible_only=margin_on and o['eligible_only']) if etf_on else None
     summary, swing, curve, fills, audit = simulate_sr(streams, books, cfg, SRSettings(), ExitPolicy('support_only', support_exit=True),
-        mtf=dict(virtual_capital=o['virtual'], leverage=leverage, annual_rate=broker.annual_rate*1.18,
+        mtf=dict(virtual_capital=o['virtual'], leverage=leverage, annual_rate=broker.annual_rate*1.18 if broker else .14,
                  risk_fraction=production['swing_aggregate_stop_risk_fraction_nav'], sizing_model=o['sizing'],
                  mtf_eligible_only=margin_on and o['eligible_only'], forced_sale_level=o['forced_sale_level']),
         shared=etf, broker=broker, swing_margins=margins if margin_on else None)
@@ -179,12 +190,14 @@ def run_one(job):
     etf_pnl = float(sum(t['pnl'] for t in etf.trades)+open_pnl) if etf_on else 0.
     if abs(swing_pnl+etf_pnl-summary['interest_paid']-(summary['final_equity']-capital)) > .01:
         raise ValueError('Ledger mismatch')
-    charges = pd.DataFrame(broker.items).assign(symbol=lambda t: t.symbol.str.split(':').str[-1])
-    costs = {k: float(charges[k].sum()) for k in charges.select_dtypes('number') if k not in ('quantity', 'price', 'total')}
     fees = float(fills.fees.sum())
-    # A forced sale's extra broker fee is inside the fill's fee and is also its own row in the charge list.
-    if abs(charges.total.sum()-fees) > .01 or abs(sum(costs.values())-fees) > .01:
-        raise ValueError('Itemised charges do not match the fees on the trades')
+    charges, costs = pd.DataFrame(), {}
+    if broker:
+        charges = pd.DataFrame(broker.items).assign(symbol=lambda t: t.symbol.str.split(':').str[-1])
+        costs = {k: float(charges[k].sum()) for k in charges.select_dtypes('number') if k not in ('quantity', 'price', 'total')}
+        # A forced sale's extra broker fee is inside the fill's fee and is also its own row in the charge list.
+        if abs(charges.total.sum()-fees) > .01 or abs(sum(costs.values())-fees) > .01:
+            raise ValueError('Itemised charges do not match the fees on the trades')
     nav = pd.concat([pd.Series([capital]), curve.equity], ignore_index=True)
     wins, losses = trades.pnl[trades.pnl > 0].sum(), -trades.pnl[trades.pnl < 0].sum()
     summary.update(policy=label, trades=len(trades), win_rate=float((trades.pnl > 0).mean()), profit_factor=float(wins/losses),
@@ -206,6 +219,7 @@ def run_one(job):
 
 
 DEFAULTS = dict(levels='levels', swing=True, etf=True, margin=True, seed=None, sizing='production_planned_stop', eligible_only=True,
+                uniform=False, review='weekly',
                 forced_sale_level=1.)    # 1 sells when initial margin runs short; 0 never does, as in paper trading today
 RUNS = dict(full={}, etf_only=dict(swing=False), swing_only=dict(etf=False), full_no_margin=dict(margin=False),
     etf_only_no_margin=dict(swing=False, margin=False), full_5lakh=dict(capital=500000.),
@@ -215,13 +229,20 @@ RUNS = dict(full={}, etf_only=dict(swing=False), swing_only=dict(etf=False), ful
     # The settings behind the last saved result, +751% in docs/weekly-etf-exit-sma-comparison-2026-10-06.md.
     october_settings=dict(capital=500000., virtual=5000000., cash_only_threshold=None, sizing='research_cost_buffered',
                           eligible_only=False))
+# The October research runs, for a folder made by `prepare --october-rules`. Saved results are in docs/, named in the comments.
+OCTOBER = {k: {**RUNS['october_settings'], **v} for k, v in dict(
+    october_uniform=dict(uniform=True, review='monthly'),        # +873.12%, qa-stretch-2atr-2023-2026.md
+    october_monthly=dict(review='monthly'),                      # +624.77%, rupeezy-mtf-research.md
+    october_weekly={},                                           # +750.99%, weekly-etf-exit-sma-comparison-2026-10-06.md
+    october_weekly_cash20l=dict(cash_only_threshold=2000000.),   # +744.33%, weekly-etf-cash-after20l-2026-10-06.md
+).items()}
 COLUMNS = ['final_equity', 'total_return', 'cagr', 'max_drawdown_daily', 'worst_day', 'margin_liquidations', 'interest_paid',
            'total_transaction_fees', 'swing_pnl', 'etf_pnl', 'swing_trades', 'etf_trades', 'swing_win_rate', 'etf_cash_only_since']
 
 
 def run(args):
     jobs = {**RUNS, **{f'{name}_order{seed}': {**RUNS[name], 'seed': seed} for seed in range(args.seeds) for name in ('full', 'full_paper')}}
-    jobs = {k: v for k, v in jobs.items() if not args.only or k in args.only}
+    jobs = {k: v for k, v in {**jobs, **OCTOBER}.items() if (k in args.only if args.only else k in jobs)}
     rows = []
     with get_context('fork').Pool(args.workers) as pool:
         for label, summary in pool.imap_unordered(run_one, [(k, args, v) for k, v in jobs.items()], chunksize=1):
@@ -247,6 +268,8 @@ def main():
     parser.add_argument('--end', default='2025-12-31')
     parser.add_argument('--symbols', nargs='*')
     parser.add_argument('--sessions', type=Path, help='prepare: CSV of trading dates, in place of the ETF price file')
+    parser.add_argument('--october-rules', action='store_true', help='prepare: entries as in the October 2026 research runs')
+    parser.add_argument('--quarters', type=Path, help='prepare: quarterly results from scripts/fetch_screener_quarters.py')
     parser.add_argument('--workers', type=int, default=4)
     parser.add_argument('--seeds', type=int, default=0)
     parser.add_argument('--only', nargs='*')

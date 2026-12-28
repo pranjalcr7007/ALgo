@@ -3,7 +3,8 @@
 The archive wins wherever it has a session; Rupeezy supplies only later sessions and
 stocks the archive lacks. Overlapping closes decide the price basis: when Rupeezy has
 since applied a split, the older archive prices are rescaled to match. A stock whose
-overlap disagrees in any other way keeps its archive data and is reported.
+overlap disagrees in any other way keeps its archive data and is reported. Rupeezy can
+switch basis inside the overlap, so a mixed overlap is judged on its last sessions.
 Unchanged files are hard links, so the new dataset needs little extra disk space.
 """
 import argparse
@@ -23,6 +24,9 @@ from scripts.build_indianmarkets_canonical import IST, RESERVE
 
 SOURCE_ID = 4  # Same ID that data/canonical used for Rupeezy.
 MIN_OVERLAP_SESSIONS = 10
+LAST_SESSIONS = 5
+# Rupeezy sessions on the wrong price scale, found by comparing neighbouring days.
+BAD_SESSIONS = {'SPLPETRO': [('2023-01-02', '2023-01-05')]}
 
 
 def false_spikes(quarantine):
@@ -36,8 +40,10 @@ def false_spikes(quarantine):
 
 def load_rupeezy(cache, history, symbol, ticker):
     """Join the paper-trading cache and the collector's monthly files for one stock."""
-    paths = sorted((history / 'history-1m' / f'NSE_{ticker}').glob('*.parquet')) if history else []
-    paths = [p for p in paths if not p.name.endswith('.quarantine.parquet')]
+    # A renamed stock can have older candles under its old name.
+    paths = [p for name in dict.fromkeys((symbol, ticker))
+        for p in sorted((history / 'history-1m' / f'NSE_{name}').glob('*.parquet'))
+        if not p.name.endswith('.quarantine.parquet')]
     saved = cache / f'{ticker}.parquet'
     if saved.exists():
         paths.append(saved)
@@ -50,7 +56,12 @@ def load_rupeezy(cache, history, symbol, ticker):
     if not frames:
         return pd.DataFrame(), [], 0
     joined = pd.concat(frames)
-    return joined.loc[~joined.index.duplicated(keep='last')].sort_index(), paths, rejected
+    joined = joined.loc[~joined.index.duplicated(keep='last')].sort_index()
+    days = joined.index.normalize()
+    for first, last in BAD_SESSIONS.get(symbol, []):
+        bad = (days >= pd.Timestamp(first, tz=IST)) & (days <= pd.Timestamp(last, tz=IST))
+        joined, days, rejected = joined.loc[~bad], days[~bad], rejected + int(bad.sum())
+    return joined, paths, rejected
 
 
 def price_basis(old_closes, new_closes):
@@ -59,13 +70,17 @@ def price_basis(old_closes, new_closes):
     if len(ratio) < MIN_OVERLAP_SESSIONS:
         return None, 'too_few_overlapping_sessions'
     middle = float(ratio.median())
+    mixed = ''
     if ((ratio / middle - 1).abs() > .02).mean() > .1:
-        return None, 'overlap_prices_inconsistent'
+        ratio = ratio.iloc[-LAST_SESSIONS:]
+        middle, mixed = float(ratio.median()), '_after_basis_change'
+        if ((ratio / middle - 1).abs() > .02).any():
+            return None, 'overlap_prices_inconsistent'
     if abs(middle - 1) <= .005:
-        return 1., 'same_basis'
+        return 1., 'same_basis' + mixed
     simple = float(Fraction(middle).limit_denominator(5))
     if simple and abs(middle / simple - 1) <= .005 and abs(simple - 1) >= .1:
-        return simple, 'later_split_applied'
+        return simple, 'later_split_applied' + mixed
     return None, 'unexplained_price_basis'
 
 

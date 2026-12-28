@@ -66,3 +66,24 @@ def test_minute_after_a_negative_volume_is_dropped(tmp_path):
     dip.to_parquet(folder / 'a.quarantine.parquet', index=False)
     joined, _, rejected = extend.load_rupeezy(tmp_path, tmp_path, 'X', 'X')
     assert list(joined.index) == [frame.index[0]] and rejected == 1
+
+
+def test_mixed_overlap_uses_its_last_sessions_and_still_refuses_odd_ratios():
+    days = pd.bdate_range('2025-10-07', '2025-12-31')
+    old = pd.Series(500., days)
+    new = old.copy()
+    new[days >= '2025-12-22'] = 100.
+    assert extend.price_basis(old, new) == (5., 'later_split_applied_after_basis_change')
+    new[days >= '2025-12-22'] = 70.
+    assert extend.price_basis(old, new)[0] is None
+    new[days >= '2025-12-30'] = 100.
+    assert extend.price_basis(old, new) == (None, 'overlap_prices_inconsistent')
+
+
+def test_renamed_stock_uses_candles_from_both_names(tmp_path):
+    for name, first, last in (('OLD', '2026-01-01', '2026-01-02'), ('NEW', '2026-01-05', '2026-01-06')):
+        folder = tmp_path / f'history-1m/NSE_{name}'
+        folder.mkdir(parents=True)
+        bars(first, last, 50.).reset_index().to_parquet(folder / 'a.parquet')
+    joined, paths, _ = extend.load_rupeezy(tmp_path, tmp_path, 'OLD', 'NEW')
+    assert len(paths) == 2 and joined.index.normalize().nunique() == 4

@@ -60,3 +60,18 @@ def test_stretched_entries_are_blocked_and_renamed_streams_keep_their_books(tmp_
     buy = SR_COLUMNS.index('buy')
     assert [bool(r[buy]) for r in streams['1:AAA']] == [False, True, False]
     assert not any(r[buy] for r in streams['0:BBB'])
+
+
+def test_short_day_levels_count_days_without_the_closing_minutes_and_restore_the_rule():
+    from nifty_strategy import support_resistance
+    from nifty_strategy.support_resistance import SRSettings, build_level_book
+    from scripts.backtest_full_system import short_day_levels
+    before = support_resistance.resample_closed
+    days = pd.bdate_range('2026-01-05', periods=90)
+    wave = [100+10*abs((i % 10)-5)/5 for i in range(90)]
+    index = pd.DatetimeIndex([t for d in days for t in pd.date_range(f'{d.date()} 09:15', periods=360, freq='min', tz=IST)])
+    price = pd.Series([p for p in wave for _ in range(360)], index=index)
+    frame = pd.DataFrame(dict(open=price, high=price+.5, low=price-.5, close=price, volume=10.))
+    assert not build_level_book(frame, SRSettings()).records()
+    assert short_day_levels(frame, SRSettings()).records()
+    assert support_resistance.resample_closed is before

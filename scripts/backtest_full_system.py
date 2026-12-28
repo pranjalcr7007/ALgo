@@ -3,7 +3,8 @@
 `prepare` caches swing entries per stock. `run` replays the account with the project's own simulate_sr and SharedETF.
 Differences from scripts/backtest_qa_stretch.py, whose canonical inputs were lost: ETF prices come from NSE's daily
 files, Rupeezy margins from the October 2026 list in research/, the quarterly-results veto is off (as in paper
-trading), and a stock may miss up to 3 sessions (or 0.5% of them) and 2% of its minutes.
+trading), and a stock may miss up to 3 sessions (or 0.5% of them) and 2% of its minutes. A stock whose data ends early
+is tested until then. `prepare` keeps only the minutes a run can use, so its folder is small enough to move.
 """
 import argparse
 from dataclasses import replace
@@ -16,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from nifty_strategy import support_resistance
 from nifty_strategy.config import load_config
 from nifty_strategy.entry_stretch import entry_features, gated_rows, hourly_stretch
 from nifty_strategy.rupeezy_costs import RupeezyCosts
@@ -34,13 +36,33 @@ IST = 'Asia/Kolkata'
 CONFIG = Path('config/rupeezy-production.json')
 LEVERAGE = Path('research/mtf_leverage_2026-10-05/symbol_leverage.json')
 MINUTE = pd.Timedelta(minutes=1)
-ETF_DATA_END = '2026-12-24'  # some ETFs were renamed or listed after the run ends; signals still see only past prices
+WRONG_DAYS = {'BERGEPAINT': ['2023-09-21']}  # Wrong price scale in the 2026-12-28 build of canonical-2021-2026-v2.
+SHORT_DAY_MINUTES = 300
+ETF_DATA_END = '2026-12-28'  # some ETFs were renamed or listed after the run ends; signals still see only past prices
 
 
 def signal_config(production, capital):
     # The lost quarterly file would mark every stock as missing, which the policy treats as no veto.
     return replace(load_config(production['signal_config']), fundamental_screen='none', initial_cash=capital,
         risk_per_trade=production['swing_risk_fraction_virtual'], max_position_fraction=production['swing_position_fraction_virtual'])
+
+
+def short_day_levels(minutes, settings):
+    """Support levels that also count days without the 15:15-15:29 bars, common since the August 2026 closing auction."""
+    original = support_resistance.resample_closed
+
+    def tolerant(frame, interval, *args, **kwargs):
+        if interval != 375:
+            return original(frame, interval, *args, **kwargs)
+        groups = frame.groupby(frame.index.normalize()+pd.Timedelta(hours=15, minutes=30))
+        days = groups.agg(dict(open='first', high='max', low='min', close='last', volume='sum'))
+        return days[groups.size() >= SHORT_DAY_MINUTES]
+
+    support_resistance.resample_closed = tolerant
+    try:
+        return build_level_book(minutes, settings)
+    finally:
+        support_resistance.resample_closed = original
 
 
 def prepare_symbol(job):
@@ -50,12 +72,13 @@ def prepare_symbol(job):
     frame = load_minutes(root, symbol, end, warmup)
     if frame.empty:
         return record
-    frame = frame.loc[frame.index.normalize().tz_localize(None).isin(sessions)]
+    dates = frame.index.normalize().tz_localize(None)
+    frame = frame.loc[dates.isin(sessions) & ~dates.isin(pd.to_datetime(WRONG_DAYS.get(symbol, [])))]
     counts = frame.loc[start:].groupby(frame.loc[start:].index.normalize().tz_localize(None)).size()
     if counts.empty:
         return record
-    expected = sessions[(sessions >= counts.index[0]) & (sessions <= pd.Timestamp(end))]
-    record.update(first=str(counts.index[0].date()), missing_sessions=len(expected.difference(counts.index)),
+    expected = sessions[(sessions >= counts.index[0]) & (sessions <= counts.index[-1])]
+    record.update(first=str(counts.index[0].date()), last=str(counts.index[-1].date()), missing_sessions=len(expected.difference(counts.index)),
         minute_coverage=float(counts.sum()/(375*len(expected))), invalid=invalid_count(frame), price_jumps=len(price_flags(frame)))
     if record['invalid'] or record['price_jumps'] or record['missing_sessions'] > max(3, .005*len(expected)) or record['minute_coverage'] < .98:
         return record
@@ -64,22 +87,27 @@ def prepare_symbol(job):
     execution = execution.loc[execution.timestamp.ge(start)].reset_index(drop=True)
     record.update(status='accepted', signals=int(execution.buy.sum()))
     if record['signals']:
-        pd.DataFrame(build_level_book(frame, SRSettings()).records()).to_csv(out/f'levels-{symbol}.csv', index=False)
+        for name, build in (('levels', build_level_book), ('shortday', short_day_levels)):
+            pd.DataFrame(build(frame, SRSettings()).records()).to_csv(out/f'{name}-{symbol}.csv', index=False)
         entry_features(execution.loc[execution.buy.astype(bool), ['timestamp']], hourly_stretch(frame)).to_csv(out/f'stretch-{symbol}.csv', index=False)
         execution.loc[execution.index[-1], 'last'] = True
-        execution[SR_COLUMNS].to_parquet(out/f'{symbol}.parquet', index=False, row_group_size=2048)
+        keep = retained_rows(execution[['timestamp', 'buy']], cfg.max_holding_sessions)
+        execution.iloc[keep][SR_COLUMNS].to_parquet(out/f'{symbol}.parquet', index=False, row_group_size=2048)
     return record
 
 
 def prepare(args):
     cache = args.out/'prepared'
     cache.mkdir(parents=True, exist_ok=True)
-    _, sessions, _ = load_etfs(args.etf_prices, ETF_DATA_END)
+    if args.sessions:
+        sessions = pd.DatetimeIndex(pd.read_csv(args.sessions).date)
+    else:
+        _, sessions, _ = load_etfs(args.etf_prices, ETF_DATA_END)
     production = production_parameters(CONFIG)
     cfg = signal_config(production, production['initial_real_capital'])
     symbols = args.symbols or sorted(p.name for p in (args.data/'stocks/minute').iterdir())
     records = []
-    with get_context('fork').Pool(4) as pool:
+    with get_context('fork').Pool(args.workers) as pool:
         jobs = [(args.data, s, cache, pd.Timestamp(args.start, tz=IST), args.end, sessions, cfg) for s in symbols]
         for i, record in enumerate(pool.imap_unordered(prepare_symbol, jobs), 1):
             records.append(record)
@@ -88,14 +116,14 @@ def prepare(args):
     pd.DataFrame(records).sort_values('symbol').to_csv(args.out/'stock-quality.csv', index=False)
 
 
-def swing_streams(cache, symbols, start, end, cfg, stretch_limit, names):
+def swing_streams(cache, symbols, start, end, cfg, stretch_limit, names, levels='levels'):
     streams, books = {}, {}
     for symbol in symbols:
         path, features = cache/f'{symbol}.parquet', pd.read_csv(cache/f'stretch-{symbol}.csv')
         times = pd.to_datetime(features.timestamp, utc=True).dt.tz_convert(IST)
         keep = retained_rows(pd.read_parquet(path, columns=['timestamp', 'buy']), cfg.max_holding_sessions)
         streams[names[symbol]] = gated_rows(parquet_rows(path, start, end, 8, keep), dict(zip(times, features.stretch)), stretch_limit)
-        books[names[symbol]] = load_level_book(cache/f'levels-{symbol}.csv')
+        books[names[symbol]] = load_level_book(cache/f'{levels}-{symbol}.csv')
     return streams, books
 
 
@@ -114,7 +142,7 @@ def run_one(job):
     names = {s: s if order is None else f'{order[i]:04d}:{s}' for i, s in enumerate(symbols)}
     cfg = signal_config(production, capital)
     streams, books = swing_streams(args.out/'prepared', symbols if swing_on else [], start, end, cfg,
-                                   production['swing_entry_stretch_atr'], names)
+                                   production['swing_entry_stretch_atr'], names, o['levels'])
     timeline = np.zeros(int((end-start)/MINUTE), dtype=bool)
     days = sessions[(sessions >= start.tz_localize(None)) & (sessions < end.tz_localize(None))]
     for day in days:
@@ -177,12 +205,13 @@ def run_one(job):
     return label, summary
 
 
-DEFAULTS = dict(swing=True, etf=True, margin=True, seed=None, sizing='production_planned_stop', eligible_only=True,
+DEFAULTS = dict(levels='levels', swing=True, etf=True, margin=True, seed=None, sizing='production_planned_stop', eligible_only=True,
                 forced_sale_level=1.)    # 1 sells when initial margin runs short; 0 never does, as in paper trading today
 RUNS = dict(full={}, etf_only=dict(swing=False), swing_only=dict(etf=False), full_no_margin=dict(margin=False),
     etf_only_no_margin=dict(swing=False, margin=False), full_5lakh=dict(capital=500000.),
     etf_only_5lakh=dict(capital=500000., swing=False), full_paper=dict(forced_sale_level=0.),
     etf_only_paper=dict(swing=False, forced_sale_level=0.),
+    full_short_days=dict(levels='shortday'), full_paper_short_days=dict(levels='shortday', forced_sale_level=0.),
     # The settings behind the last saved result, +751% in docs/weekly-etf-exit-sma-comparison-2026-10-06.md.
     october_settings=dict(capital=500000., virtual=5000000., cash_only_threshold=None, sizing='research_cost_buffered',
                           eligible_only=False))
@@ -217,6 +246,8 @@ def main():
     parser.add_argument('--start', default='2023-05-02')
     parser.add_argument('--end', default='2025-12-31')
     parser.add_argument('--symbols', nargs='*')
+    parser.add_argument('--sessions', type=Path, help='prepare: CSV of trading dates, in place of the ETF price file')
+    parser.add_argument('--workers', type=int, default=4)
     parser.add_argument('--seeds', type=int, default=0)
     parser.add_argument('--only', nargs='*')
     args = parser.parse_args()

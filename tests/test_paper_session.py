@@ -384,6 +384,26 @@ def test_one_badly_damaged_month_is_rejected_within_a_long_reply():
         runner.fetch(HistoryClient(damaged), 'NSE:TEST', 'stocks', full.index[0], at('08:00:00'), CALENDAR)
 
 
+def test_history_handles_closing_auction_volume_and_a_missing_minute_after_a_dip():
+    full = history(30)
+    clock_time, now = full.index.strftime('%H:%M'), at('08:00:00')
+    fetched = lambda frame: runner.fetch(HistoryClient(frame), 'NSE:TEST', 'stocks', full.index[0], now, CALENDAR)
+    whole, day = fetched(full), full.index[-1].normalize()
+    auction = full.copy()
+    closing = full.index[(clock_time >= '15:15') & (full.index.normalize() == day)]
+    auction.loc[closing[5:10], 'volume'] = -94_203_464  # More dips than the ordinary monthly limit.
+    result = fetched(auction)
+    assert set(whole.index)-set(result.index) == set(closing) and result.attrs['excluded'] == len(closing)
+    minute = pd.Timedelta(minutes=1)
+    dip = full.index[clock_time == '10:24'][-1]
+    gap = full.drop(index=dip+minute)
+    gap.loc[dip, 'volume'], gap.loc[dip+2*minute, 'volume'] = -16298, 16487
+    assert set(whole.index)-set(fetched(gap).index) == {dip, dip+minute, dip+2*minute}
+    far = gap.drop(index=[dip+2*minute, dip+3*minute])
+    with pytest.raises(ValueError, match='invalid_volume'):
+        fetched(far)
+
+
 def test_paper_cache_never_changes_the_live_cache(tmp_path):
     full, now = history(30), at('08:00:00')
     live = LiveMarketCache(tmp_path/'live', CALENDAR, ['TEST'], ['FUND'], reserve_bytes=0)

@@ -44,6 +44,8 @@ LOGIN_ERRORS = {'auth_code_invalid_or_expired', 'broker_http_401', 'broker_http_
     'session_file_not_private', 'credentials_file_invalid', 'credentials_file_permissions_not_private'}
 STOP_ERRORS = LOGIN_ERRORS | {'disk_reserve_reached', 'conservative_daily_request_budget_reached', 'session_rate_state_invalid'}
 LOGIN_EXIT = 3
+# https://www.nseindia.com/static/products-services/closing-auction-session
+AUCTION_START, AUCTION_TIME = pd.Timestamp('2026-08-03', tz=TZ), pd.Timedelta(hours=15, minutes=15)
 
 
 def now_ist():
@@ -128,14 +130,25 @@ def connect():
 
 
 def usable_candles(clean, bad, category):
-    """Leave out two known provider faults; reject any other. Nothing is ever repaired.
+    """Leave out three known provider faults; reject any other. Nothing is ever repaired.
 
     Older first-of-session candles can open outside their own high-low range. Rupeezy's
     running volume can also dip for a minute, giving a negative volume and then a false
-    spike at least as large: both of those minutes are left out.
+    spike at least as large: both of those minutes are left out. Since NSE's closing
+    auction began, volume can also be restated after 15:15: that day's candles from 15:15,
+    when ordinary trading in auction stocks has ended, are left out.
     """
     if not len(bad):
         return clean, 0
+    total = len(clean)+len(bad)
+    when = pd.to_datetime(bad.timestamp, unit='s', utc=True).dt.tz_convert(TZ)
+    restated = (bad.dq_reason.eq('invalid_volume;') & (bad.volume < 0) & when.ge(AUCTION_START)
+        & when.sub(when.dt.normalize()).ge(AUCTION_TIME))
+    if category == 'stocks' and restated.any() and len(clean):
+        local = clean.timestamp.dt.tz_convert(TZ)
+        days = when[restated].dt.normalize().unique()
+        clean = clean.loc[~(local.dt.normalize().isin(days) & local.sub(local.dt.normalize()).ge(AUCTION_TIME))]
+        bad = bad.loc[~restated]
     reasons = sorted({r for text in bad.dq_reason for r in text.split(';') if r})
     prices, dips = bad.loc[bad.dq_reason.eq('invalid_ohlc;')], bad.loc[bad.dq_reason.eq('invalid_volume;')]
     known = category == 'stocks' and len(prices)+len(dips) == len(bad)
@@ -148,12 +161,15 @@ def usable_candles(clean, bad, category):
             and all(count <= max(5, (good.get(name, 0)+count)*.01) for name, count in faults[0].items()))
     spikes = []
     for row in dips.itertuples():
-        after = clean.loc[clean.timestamp.eq(pd.Timestamp(row.timestamp+60, unit='s', tz='UTC'))]
+        # The minute straight after a dip can be missing; the spike is then in the next candle.
+        at = pd.Timestamp(row.timestamp, unit='s', tz='UTC')
+        after = clean.loc[clean.timestamp.gt(at) & clean.timestamp.le(at+pd.Timedelta(minutes=3))].head(1)
         known &= row.volume < 0 and row.volume % 1 == 0 and len(after) == 1 and after.volume.iloc[0]+row.volume >= 0
         spikes += after.index.tolist()
     if not known:
         raise ValueError('invalid_provider_candles: '+', '.join(reasons))
-    return clean.drop(index=spikes), len(bad)+len(spikes)
+    clean = clean.drop(index=spikes)
+    return clean, total-len(clean)
 
 
 def year_windows(start, now):

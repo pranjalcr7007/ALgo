@@ -1,0 +1,132 @@
+{
+ "about": "Corrections for rahulkanadia/IndianMarkets_DataBackfill, 2021-2025, derived 2026-12-27 by comparing daily closes with Yahoo Finance.",
+ "adjustments_note": "[date, factor]: the raw archive steps by 1/factor on this date while Yahoo does not. Bars before the date are divided by factor and volume multiplied. The archive can switch basis up to a week before the actual ex-date. Fractional factors 1.187, 1.302 and 1.697 are demergers measured from prices.",
+ "excluded_note": "[first day, last day] inclusive: wrong price scale on isolated days, or (IDFCFIRSTB) another instrument's prices.",
+ "not_adjusted": "Demerger or rights gaps left as traded: MOTHERSON 2022-01-14, RELIANCE 2023-07-20, GMRAIRPORT 2022-01-11, LTF 2021-01-21, ITC January 2025, TMPV 2025-10-14. ICICIPRULI could not be checked against Yahoo.",
+ "adjustments": {
+  "ADANIPOWER": [
+   ["2025-09-22", 5]
+  ],
+  "ANANDRATHI": [
+   ["2025-02-28", 2]
+  ],
+  "ASHOKLEY": [
+   ["2025-07-14", 2]
+  ],
+  "BAJFINANCE": [
+   ["2025-06-16", 10]
+  ],
+  "BEML": [
+   ["2022-09-08", 1.187],
+   ["2025-11-03", 2]
+  ],
+  "BSE": [
+   ["2025-05-19", 3]
+  ],
+  "CAMS": [
+   ["2025-12-01", 5]
+  ],
+  "CGCL": [
+   ["2024-03-05", 2]
+  ],
+  "COFORGE": [
+   ["2025-06-02", 5]
+  ],
+  "CONCOR": [
+   ["2025-06-30", 1.25]
+  ],
+  "DRREDDY": [
+   ["2024-10-28", 5]
+  ],
+  "GODFRYPHLP": [
+   ["2025-09-15", 3]
+  ],
+  "HDFCAMC": [
+   ["2025-11-24", 2]
+  ],
+  "HDFCBANK": [
+   ["2025-08-25", 2]
+  ],
+  "IGL": [
+   ["2025-01-31", 2]
+  ],
+  "JBMA": [
+   ["2025-01-31", 2]
+  ],
+  "KARURVYSYA": [
+   ["2025-08-25", 1.2]
+  ],
+  "LALPATHLAB": [
+   ["2025-12-15", 2]
+  ],
+  "MAZDOCK": [
+   ["2024-12-27", 2]
+  ],
+  "MOTHERSON": [
+   ["2025-07-14", 1.5]
+  ],
+  "MSUMI": [
+   ["2025-07-14", 1.5]
+  ],
+  "NAUKRI": [
+   ["2025-05-05", 5]
+  ],
+  "NESTLEIND": [
+   ["2025-08-04", 2]
+  ],
+  "NMDC": [
+   ["2022-10-27", 1.302],
+   ["2024-12-23", 3]
+  ],
+  "NUVAMA": [
+   ["2025-12-22", 5]
+  ],
+  "PATANJALI": [
+   ["2025-09-08", 3]
+  ],
+  "PERSISTENT": [
+   ["2021-03-30", 0.5],
+   ["2023-07-14", 2]
+  ],
+  "PIDILITIND": [
+   ["2025-09-22", 2]
+  ],
+  "RELIANCE": [
+   ["2024-10-28", 2]
+  ],
+  "SCHAEFFLER": [
+   ["2022-02-08", 5]
+  ],
+  "SHRIRAMFIN": [
+   ["2025-01-06", 5]
+  ],
+  "SIEMENS": [
+   ["2025-04-07", 1.697]
+  ],
+  "TATAINVEST": [
+   ["2025-10-13", 10]
+  ],
+  "WIPRO": [
+   ["2024-12-02", 2]
+  ]
+ },
+ "excluded": {
+  "BERGEPAINT": [["2023-09-21", "2023-09-21"]],
+  "COCHINSHIP": [
+   ["2023-09-21", "2023-09-21"]
+  ],
+  "HAL": [
+   ["2023-09-21", "2023-09-21"]
+  ],
+  "SONATSOFTW": [
+   ["2023-09-21", "2023-09-21"]
+  ],
+  "PERSISTENT": [
+   ["2023-08-28", "2023-08-31"],
+   ["2023-09-29", "2023-09-29"]
+  ],
+  "IDFCFIRSTB": [
+   ["2024-07-22", "2024-10-09"]
+  ]
+ }
+}

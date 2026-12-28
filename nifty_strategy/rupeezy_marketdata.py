@@ -123,13 +123,13 @@ def parse_history(body, start, end):
     return clean, bad, summary
 
 
-def month_windows(start, end):
+def month_windows(start, end, months=1):
     left = pd.Timestamp(start, tz=IST).normalize()
     right = pd.Timestamp(end, tz=IST).normalize() + pd.Timedelta(days=1)
     if right <= left:
         raise BrokerCheckError('invalid_date_range')
     while left < right:
-        following = min(left + pd.offsets.MonthBegin(1), right)
+        following = min(left + pd.offsets.MonthBegin(months), right)
         yield int(left.timestamp()), int(following.timestamp()) - 1
         left = following
 
@@ -158,10 +158,10 @@ def audit_history(root):
     return stats
 
 
-def download_history(client, instruments, root, start, end, max_requests=20, retry_failed=False):
+def download_history(client, instruments, root, start, end, max_requests=20, retry_failed=False, window_months=1):
     root = Path(root)
     ensure_space(root)
-    windows = list(month_windows(start, end))
+    windows = list(month_windows(start, end, window_months))
     stats = dict(requests=0, cached=0, succeeded=0, no_data=0, failed=0, rows=0,
                  planned_chunks=len(instruments) * len(windows), stopped=None)
     records = []

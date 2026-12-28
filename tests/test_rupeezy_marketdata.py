@@ -167,3 +167,11 @@ def test_stream_bounded_queue_and_unknown_tick(tmp_path):
     assert sink.counts['written'] == 1
     assert sink.summary()['error'] == 'queue_overflow'
     assert pd.read_parquet(next(tmp_path.glob('*.parquet'))).ticker.tolist() == ['NSE:TEST']
+
+
+def test_long_windows_cover_the_same_period_without_overlap():
+    short = list(month_windows('2021-01-01', '2025-09-30'))
+    long = list(month_windows('2021-01-01', '2025-09-30', 12))
+    assert len(long) == 5
+    assert (long[0][0], long[-1][1]) == (short[0][0], short[-1][1])
+    assert all(left[1] + 1 == right[0] for left, right in zip(long, long[1:]))

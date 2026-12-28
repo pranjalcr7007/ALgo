@@ -27,6 +27,8 @@ def main():
     p.add_argument('--symbols', help='Optional comma-separated stock/ETF symbols')
     p.add_argument('--contract-catalog', type=Path, help='Historical derivative CSV with verified Rupeezy ticker, optionally expiry_date and first_available_date')
     p.add_argument('--max-requests', type=int, default=20)
+    p.add_argument('--window-months', type=int, default=1, choices=range(1, 13), metavar='1-12',
+        help='Months per history request; 12 worked on 28 December 2026, 40 returned HTTP 500')
     p.add_argument('--retry-failed', action='store_true')
     p.add_argument('--duration', type=int, default=60)
     args = p.parse_args()
@@ -77,7 +79,7 @@ def main():
             print('Saved private session; no credentials in reports.')
         if args.mode == 'history':
             result = download_history(client, instruments, args.out, args.start, args.end,
-                args.max_requests, args.retry_failed)
+                args.max_requests, args.retry_failed, args.window_months)
         elif args.mode == 'derivative-probe':
             # These expired names are candidates from existing FYERS files, not
             # verified Rupeezy historical identifiers or old token mappings.

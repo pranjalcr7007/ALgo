@@ -127,16 +127,27 @@ def connect():
     return client
 
 
-def unusable(bad, rows, category):
-    """Leave out a few candles whose prices contradict each other; reject any other fault.
+def usable_candles(clean, bad, category):
+    """Leave out two known provider faults; reject any other. Nothing is ever repaired.
 
-    Rupeezy's older first-of-session candles can open outside their own high-low range.
-    They are excluded, never repaired, as in the archive used for backtests.
+    Older first-of-session candles can open outside their own high-low range. Rupeezy's
+    running volume can also dip for a minute, giving a negative volume and then a false
+    spike at least as large: both of those minutes are left out.
     """
-    reasons = sorted({r for text in bad.dq_reason for r in text.split(';') if r}) if len(bad) else []
-    if reasons and (category != 'stocks' or reasons != ['invalid_ohlc'] or len(bad) > max(5, rows*.01)):
+    if not len(bad):
+        return clean, 0
+    reasons = sorted({r for text in bad.dq_reason for r in text.split(';') if r})
+    prices, dips = bad.loc[bad.dq_reason.eq('invalid_ohlc;')], bad.loc[bad.dq_reason.eq('invalid_volume;')]
+    known = (category == 'stocks' and len(prices)+len(dips) == len(bad) and len(dips) <= 3
+        and len(prices) <= max(5, (len(clean)+len(bad))*.01))
+    spikes = []
+    for row in dips.itertuples():
+        after = clean.loc[clean.timestamp.eq(pd.Timestamp(row.timestamp+60, unit='s', tz='UTC'))]
+        known &= row.volume < 0 and row.volume % 1 == 0 and len(after) == 1 and after.volume.iloc[0]+row.volume >= 0
+        spikes += after.index.tolist()
+    if not known:
         raise ValueError('invalid_provider_candles: '+', '.join(reasons))
-    return len(bad)
+    return clean.drop(index=spikes), len(bad)+len(spikes)
 
 
 def fetch(client, ticker, category, start, now, calendar):
@@ -150,7 +161,8 @@ def fetch(client, ticker, category, start, now, calendar):
         body = client.request('GET', '/data/history', params=dict(ticker=ticker,
             resolution='1' if category == 'stocks' else '1D', **{'from': begin, 'to': end}))
         clean, bad, _ = parse_history(body, begin, end)
-        excluded += unusable(bad, len(clean)+len(bad), category)
+        clean, left_out = usable_candles(clean, bad, category)
+        excluded += left_out
         if len(clean):
             frames.append(clean)
     if not frames:

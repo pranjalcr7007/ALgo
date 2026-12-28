@@ -338,6 +338,20 @@ def test_history_leaves_out_contradictory_opening_candles_only(tmp_path):
             runner.fetch(HistoryClient(frame), 'NSE:TEST', 'stocks', full.index[0], at('08:00:00'), CALENDAR)
 
 
+def test_history_leaves_out_a_volume_dip_and_its_spike(tmp_path):
+    full = history(30)
+    when = full.index[full.index.strftime('%H:%M') == '11:05'][-1]
+    after = when+pd.Timedelta(minutes=1)
+    dip = full.copy()
+    dip.loc[when, 'volume'], dip.loc[after, 'volume'] = -16325, 16418
+    fetched = runner.fetch(HistoryClient(dip), 'NSE:TEST', 'stocks', full.index[0], at('08:00:00'), CALENDAR)
+    whole = runner.fetch(HistoryClient(full), 'NSE:TEST', 'stocks', full.index[0], at('08:00:00'), CALENDAR)
+    assert fetched.attrs['excluded'] == 2 and set(whole.index)-set(fetched.index) == {when, after}
+    dip.loc[after, 'volume'] = 100  # No matching recovery, so this is a different fault.
+    with pytest.raises(ValueError, match='invalid_volume'):
+        runner.fetch(HistoryClient(dip), 'NSE:TEST', 'stocks', full.index[0], at('08:00:00'), CALENDAR)
+
+
 def test_paper_cache_never_changes_the_live_cache(tmp_path):
     full, now = history(30), at('08:00:00')
     live = LiveMarketCache(tmp_path/'live', CALENDAR, ['TEST'], ['FUND'], reserve_bytes=0)

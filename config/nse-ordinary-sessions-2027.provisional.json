@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "exchange": "NSE_EQ",
+  "status": "provisional_paper_trading_only",
+  "valid_from": "2027-01-01",
+  "valid_through": "2027-12-31",
+  "source": "Web search summary attributed to NSE CMTR 78111; circular itself not read",
+  "source_urls": ["https://nsearchives.nseindia.com/content/circulars/CMTR78111.pdf"],
+  "holidays": [
+    "2027-01-26", "2027-03-10", "2027-03-22", "2027-03-26", "2027-04-14",
+    "2027-04-15", "2027-04-19", "2027-05-17", "2027-06-16", "2027-10-29"
+  ],
+  "additional_full_sessions": [],
+  "excluded_special_sessions": ["2027-10-29"],
+  "notes": "Check every date against the NSE circular before any other use. Read only by scripts/rupeezy_paper.py; live tools do not use this file."
+}

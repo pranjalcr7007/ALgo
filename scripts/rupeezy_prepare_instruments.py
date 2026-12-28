@@ -34,6 +34,7 @@ def main():
     parser.add_argument('--master',type=Path,help='Use an existing Rupeezy master instead of downloading')
     parser.add_argument('--reference',type=Path,help='Use an existing public tick reference')
     parser.add_argument('--out',type=Path,default=ROOT/'runtime/rupeezy/live/instruments.local.json')
+    parser.add_argument('--stocks',type=Path,default=UNIVERSE,help='CSV with symbol and isin columns')
     args=parser.parse_args()
     now=pd.Timestamp.now(tz='Asia/Kolkata').isoformat()
     root=ROOT/'runtime/rupeezy/instrument-specs'
@@ -48,7 +49,7 @@ def main():
         _,reference=public_csv('https://api.kite.trade/instruments/NSE')
     config=json.loads((ROOT/'config/rupeezy-production.json').read_text())
     etfs=[s for s in ETFS if s not in config['etf_excluded_symbols']]
-    stocks=pd.read_csv(UNIVERSE,dtype=str)
+    stocks=pd.read_csv(args.stocks,dtype=str)
     specs,omissions=build_specs(master,stocks,etfs,reference,as_of=now,
         master_sha256=hashlib.sha256(raw).hexdigest())
     if not specs:raise ValueError('No usable instrument specifications')

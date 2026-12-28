@@ -28,3 +28,18 @@ def test_saved_settings_are_private_and_readable_by_the_collector(tmp_path):
     save_settings(path, 'app', 'secret', 'http://127.0.0.1:8766/callback?auth=onetime')
     assert path.stat().st_mode & 0o777 == 0o600
     assert load_settings(path) == ('app', 'secret', 'onetime')
+
+
+def test_saved_key_is_private_and_reused_without_asking(tmp_path, monkeypatch, capsys):
+    from scripts import rupeezy_connect
+    path = tmp_path/'login.local.json'
+    answers = iter(['first', 'second'])
+    monkeypatch.setattr('builtins.input', lambda _: 'app-'+next(answers))
+    monkeypatch.setattr(rupeezy_connect.getpass, 'getpass', lambda _: 'hidden-value')
+    assert rupeezy_connect.key_details(path) == ('app-first', 'hidden-value')
+    rupeezy_connect.save_settings(path, 'app-first', 'hidden-value', 'http://127.0.0.1:8766/callback?auth=x')
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert rupeezy_connect.key_details(path) == ('app-first', 'hidden-value')
+    assert rupeezy_connect.key_details(path, new_key=True)[0] == 'app-second'
+    assert rupeezy_connect.key_details(path, application_id='app-other') == ('app-other', 'hidden-value')
+    assert 'hidden-value' not in capsys.readouterr().out

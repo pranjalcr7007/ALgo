@@ -4,7 +4,7 @@ Runs the swing and ETF strategies on live Rupeezy prices with simulated money. I
 
 ## Setup
 
-Install the dependencies and log in to Rupeezy with `python scripts/rupeezy_connect.py`. The first history download can take 10 minutes or more:
+Install the dependencies and log in to Rupeezy with `python scripts/rupeezy_connect.py`. The first login asks for the application ID and API secret and keeps them in `runtime/rupeezy/login.local.json`, which only your user can read and git ignores. The secret is stored as plain text. Later logins reuse it; add `--new-key` to replace it. The first history download can take 10 minutes or more:
 
 ```bash
 python scripts/rupeezy_paper.py prepare

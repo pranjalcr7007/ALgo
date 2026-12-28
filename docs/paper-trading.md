@@ -41,6 +41,7 @@ Files are under `runtime/rupeezy/paper-live/`: `forward.sqlite3` (the account; k
 - A candle minute seen only partly is left out until official history fills it.
 - Prices count as final only if saved at least 10 minutes after the close. The catch-up fetches anything older again, and stocks it could not refresh are skipped.
 - If some ETFs still lack yesterday's final price at 9:14, the review uses the available ones, provided at least half are present. It never runs early with a partial list.
+- `scripts/rupeezy_price_check.py` checks the saved prices against NSE's daily files. It changes nothing and does not contact Rupeezy.
 - `redo-etf-review` withdraws the last review's unused picks, after backing up the account, so the next session picks again. It refuses while a session is running or once those picks could have traded.
 
 ## 2027 calendar

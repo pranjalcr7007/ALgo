@@ -223,7 +223,7 @@ def run(args):
     jobs = {**RUNS, **{f'{name}_order{seed}': {**RUNS[name], 'seed': seed} for seed in range(args.seeds) for name in ('full', 'full_paper')}}
     jobs = {k: v for k, v in jobs.items() if not args.only or k in args.only}
     rows = []
-    with get_context('fork').Pool(4) as pool:
+    with get_context('fork').Pool(args.workers) as pool:
         for label, summary in pool.imap_unordered(run_one, [(k, args, v) for k, v in jobs.items()], chunksize=1):
             rows.append(dict(run=label, capital=summary['initial_cash'], **{k: summary[k] for k in COLUMNS}))
             print({k: rows[-1][k] for k in ('run', 'total_return', 'max_drawdown_daily', 'swing_pnl', 'etf_pnl')}, flush=True)

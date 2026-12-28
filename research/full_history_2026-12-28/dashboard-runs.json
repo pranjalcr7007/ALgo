@@ -1,85 +1,86 @@
 [
  {
   "id": "full",
-  "label": "Swing + ETFs, Apr 2021-Dec 2025, Rs 1 lakh",
-  "path": "reports/full-2021/full",
+  "label": "Swing + ETFs, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/full",
   "notice": "Sells holdings as soon as margin runs short, as the original backtest script does.",
   "preselect": true
  },
  {
   "id": "etf",
-  "label": "ETFs alone, Apr 2021-Dec 2025, Rs 1 lakh",
-  "path": "reports/full-2021/etf_only",
+  "label": "ETFs alone, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/etf_only",
   "notice": "Sells holdings as soon as margin runs short, as the original backtest script does.",
   "preselect": true
  },
  {
   "id": "swing",
-  "label": "Swing alone, Apr 2021-Dec 2025, Rs 1 lakh",
-  "path": "reports/full-2021/swing_only",
+  "label": "Swing alone, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/swing_only",
   "notice": "Sells holdings as soon as margin runs short, as the original backtest script does."
  },
  {
   "id": "full-paper",
-  "label": "Swing + ETFs, paper trading margin rule, Apr 2021-Dec 2025, Rs 1 lakh",
-  "path": "reports/full-2021/full_paper",
+  "label": "Swing + ETFs, paper trading margin rule, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/full_paper",
   "notice": "Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
  },
  {
   "id": "etf-paper",
-  "label": "ETFs alone, paper trading margin rule, Apr 2021-Dec 2025, Rs 1 lakh",
-  "path": "reports/full-2021/etf_only_paper",
+  "label": "ETFs alone, paper trading margin rule, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/etf_only_paper",
   "notice": "Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
  },
  {
   "id": "full-no-margin",
-  "label": "Swing + ETFs, no margin, Apr 2021-Dec 2025, Rs 1 lakh",
-  "path": "reports/full-2021/full_no_margin",
+  "label": "Swing + ETFs, no margin, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/full_no_margin",
   "notice": "Buys only with cash. No borrowing and no interest.",
   "preselect": true
  },
  {
   "id": "etf-no-margin",
-  "label": "ETFs alone, no margin, Apr 2021-Dec 2025, Rs 1 lakh",
-  "path": "reports/full-2021/etf_only_no_margin",
+  "label": "ETFs alone, no margin, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/etf_only_no_margin",
   "notice": "Buys only with cash. No borrowing and no interest.",
   "preselect": true
  },
  {
-  "id": "october-2021",
-  "label": "October settings, Apr 2021-Dec 2025, Rs 5 lakh",
-  "path": "reports/full-2021/october_settings",
-  "notice": "Sells holdings as soon as margin runs short, as the original backtest script does. Uses the settings of the 6 October 2026 result: Rs 5 lakh start and Rs 50 lakh sizing."
- },
- {
   "id": "october-2023",
-  "label": "October settings, May 2023-Dec 2025, Rs 5 lakh",
-  "path": "reports/ff/october_settings",
-  "notice": "Sells holdings as soon as margin runs short, as the original backtest script does. Same settings and start date as the saved 6 October 2026 result, but it ends eight months earlier.",
+  "label": "October settings, May 2023-Aug 2026, Rs 5 lakh",
+  "path": "out2023/october_settings",
+  "notice": "Sells holdings as soon as margin runs short, as the original backtest script does. Same settings and dates as the saved 6 October 2026 result.",
   "preselect": true
  },
  {
+  "id": "october-2021",
+  "label": "October settings, Apr 2021-28 Dec 2026, Rs 5 lakh",
+  "path": "out/october_settings",
+  "notice": "Sells holdings as soon as margin runs short, as the original backtest script does. Settings of the 6 October 2026 result: Rs 5 lakh start and Rs 50 lakh sizing."
+ },
+ {
+  "id": "full-short-days",
+  "label": "Swing + ETFs, support counts short days, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/full_short_days",
+  "notice": "Sells holdings as soon as margin runs short, as the original backtest script does. Support levels here also count days without 3:15 to 3:29 PM prices, common since August 2026. The other runs skip those days, as the strategy does."
+ },
+ {
+  "id": "full-paper-short-days",
+  "label": "Swing + ETFs, paper margin rule, support counts short days, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/full_paper_short_days",
+  "notice": "Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales. Support levels here also count days without 3:15 to 3:29 PM prices, common since August 2026. The other runs skip those days, as the strategy does."
+ },
+ {
   "id": "etf-all",
-  "label": "ETFs alone, Mar 2019-24 Dec 2026, Rs 1 lakh",
-  "path": "reports/etf-all/etf_only",
-  "notice": "Sells holdings as soon as margin runs short, as the original backtest script does. Includes 2026, where swing trades could not be tested yet."
+  "label": "ETFs alone, Mar 2019-28 Dec 2026, Rs 1 lakh",
+  "path": "outetf/etf_only",
+  "notice": "Sells holdings as soon as margin runs short, as the original backtest script does."
  },
  {
   "id": "etf-all-no-margin",
-  "label": "ETFs alone, no margin, Mar 2019-24 Dec 2026, Rs 1 lakh",
-  "path": "reports/etf-all/etf_only_no_margin",
+  "label": "ETFs alone, no margin, Mar 2019-28 Dec 2026, Rs 1 lakh",
+  "path": "outetf/etf_only_no_margin",
   "notice": "Buys only with cash. No borrowing and no interest."
- },
- {
-  "id": "nifty",
-  "label": "Nifty 500 index, Apr 2021-Dec 2025, no charges or dividends",
-  "summary": {
-   "start": "2021-04-01",
-   "end": "2025-12-31",
-   "total_return": 0.912937798000641,
-   "cagr": 0.14631323172050825,
-   "max_drawdown_daily": -0.1884320026776347
-  }
  },
  {
   "id": "saved-weekly-sma40",

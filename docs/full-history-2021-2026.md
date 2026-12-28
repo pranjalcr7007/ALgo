@@ -4,6 +4,8 @@ Run 28 December 2026 on `data/canonical-2021-2026-v2` (PR 2). Swing stocks and E
 28 December 2026. January to March 2021 only warms up the indicators. All figures are after brokerage, STT, stamp duty, exchange, DP and
 pledge charges, GST, slippage and margin interest. Income tax is not included.
 
+This run is without the quarterly results check, whose file was lost. `quarterly-check-2021-2026.md` has it on.
+
 **Result: Rs 1 lakh became Rs 1.52 lakh, +52% or 7.5% a year, with a 52% fall on the way. The Nifty 500 made +90%.
 ETFs alone did far better in every version.**
 

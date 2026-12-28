@@ -81,6 +81,8 @@ def test_mtf_charges_calendar_weekend_debt_and_liquidates_margin_breach():
     assert fills.iloc[-1].reason == 'mtf_margin_liquidation'
     assert summary['margin_liquidations'] == 1
     assert summary['final_equity'] == pytest.approx(2000-expected)
+    kept, _, _, fills, _ = simulate_sr({'A': rows}, {'A': book()}, cfg, SRSettings(), POLICIES[1], mtf=dict(mtf, forced_sale_level=0.))
+    assert kept['margin_liquidations'] == 0 and fills.iloc[-1].reason == 'end_of_data'
 
 
 def test_mtf_entry_leverage_accounts_for_slippage_loss():

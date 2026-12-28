@@ -86,7 +86,8 @@ def simulate_sr(streams, books, cfg, settings, policy, progress=None, mtf=None, 
                    for s, p in positions.items()) if swing_margins is not None else 0.
 
     def funding_breach():
-        return equity() <= 0 or margin_used() > equity()
+        # 1 sells as soon as initial margin is short; 0 never sells for margin while equity is positive.
+        return equity() <= 0 or margin_used()*mtf.get('forced_sale_level', 1.) > equity()
 
     def log(symbol, stamp, event, **details):
         audit.append({"symbol": symbol, "timestamp": stamp, "event": event, **details})

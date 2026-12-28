@@ -1,0 +1,62 @@
+import json
+
+import pandas as pd
+
+from nifty_strategy.sr_backtest import SR_COLUMNS
+from scripts.backtest_full_system import CONFIG, prepare_symbol, signal_config, swing_streams
+from scripts.backtest_qa_stretch import production_parameters
+
+IST = 'Asia/Kolkata'
+
+
+def config():
+    production = production_parameters(CONFIG)
+    return production, signal_config(production, production['initial_real_capital'])
+
+
+def test_swing_rules_come_from_the_production_config():
+    production, cfg = config()
+    raw = json.loads(CONFIG.read_text())
+    assert cfg.initial_cash == raw['initial_real_capital']
+    assert cfg.risk_per_trade == raw['swing_risk_fraction_virtual']
+    assert cfg.max_position_fraction == raw['swing_position_fraction_virtual']
+    assert cfg.fundamental_screen == 'none'
+
+
+def test_stock_with_too_many_missing_sessions_is_left_out(tmp_path):
+    sessions = pd.bdate_range('2023-01-02', '2023-03-31')
+    start = pd.Timestamp('2023-02-01', tz=IST)
+    for name, missing in (('GOOD', 3), ('GAPS', 4)):
+        folder = tmp_path/'stocks/minute'/name
+        folder.mkdir(parents=True)
+        days = sessions.delete(range(30, 30+missing))
+        index = pd.DatetimeIndex([t for d in days for t in pd.date_range(f'{d.date()} 09:15', periods=375, freq='min', tz=IST)])
+        frame = pd.DataFrame(dict(open=100., high=100.5, low=99.5, close=100., volume=10.), index=index)
+        for month, part in frame.groupby(index.strftime('%Y-%m')):
+            part.to_parquet(folder/f'{month}.parquet')
+    job = lambda name: (tmp_path, name, tmp_path, start, '2023-03-31', sessions, config()[1])
+    # Three gaps in 42 sessions also breach the 98% minute rule, so judge the session count on its own.
+    assert prepare_symbol(job('GOOD'))['missing_sessions'] == 3
+    bad = prepare_symbol(job('GAPS'))
+    assert bad['missing_sessions'] == 4 and bad['status'] == 'excluded'
+    assert prepare_symbol(job('ABSENT'))['status'] == 'excluded'
+
+
+def test_stretched_entries_are_blocked_and_renamed_streams_keep_their_books(tmp_path):
+    start = pd.Timestamp('2023-05-02 09:15', tz=IST)
+    times = pd.date_range(start, periods=3, freq='min')
+    for name, stretch in (('AAA', 1.5), ('BBB', 2.5)):
+        frame = pd.DataFrame({c: 0. for c in SR_COLUMNS}, index=range(3))
+        frame['timestamp'] = times
+        for column in ('buy', 'sell', 'last'):
+            frame[column] = False
+        frame.loc[1, 'buy'] = True
+        frame[SR_COLUMNS].to_parquet(tmp_path/f'{name}.parquet', index=False)
+        pd.DataFrame(dict(timestamp=[times[1]], stretch=[stretch])).to_csv(tmp_path/f'stretch-{name}.csv', index=False)
+        (tmp_path/f'levels-{name}.csv').write_text('')
+    streams, books = swing_streams(tmp_path, ['AAA', 'BBB'], start.normalize(), start.normalize()+pd.Timedelta(days=1),
+                                   config()[1], 2., {'AAA': '1:AAA', 'BBB': '0:BBB'})
+    assert set(streams) == set(books) == {'1:AAA', '0:BBB'}
+    buy = SR_COLUMNS.index('buy')
+    assert [bool(r[buy]) for r in streams['1:AAA']] == [False, True, False]
+    assert not any(r[buy] for r in streams['0:BBB'])

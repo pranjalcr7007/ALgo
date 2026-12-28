@@ -1,6 +1,7 @@
 # The full system on 1-minute data
 
 Run 28 December 2026: swing stocks and ETFs sharing one account, 2 May 2023 to 31 December 2025, starting with Rs 1 lakh.
+An extended run to 28 December 2026 is in `full-history-2021-2026.md`.
 Settings come from `config/rupeezy-production.json`, which paper trading also uses. No strategy rule was changed.
 
 **Result: the full system beat the Nifty 500, but the ETF part alone did better in every version. Adding swing trades

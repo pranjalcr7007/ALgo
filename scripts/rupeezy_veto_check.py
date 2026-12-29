@@ -14,7 +14,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT/'scripts')]
 from nifty_strategy.config import load_config
-from nifty_strategy.fundamental_screen import apply_screen, daily_highs, load_quarters
+from nifty_strategy.fundamental_screen import apply_screen, daily_highs, load_quarters, price_scale_starts
 
 JUMP = .18  # A larger close-to-close move is a possible split or price-scale fault.
 
@@ -34,8 +34,9 @@ def verdict(minutes, rows, config, least):
     return ('allowed' if row.entry_fundamental_ok else 'blocked_discount_range'), float(discount)
 
 
-def check(symbol, path, rows, config):
+def check(symbol, path, rows, config, since):
     minutes = pd.read_parquet(path, columns=['high', 'low', 'close'])
+    minutes = minutes.loc[since:] if since is not None else minutes
     result = dict(symbol=symbol, last=str(minutes.index[-1]))
     for name, least in (('strict', None), ('runner', 300)):
         if least is None:  # The full-session rule resamples whole candles.
@@ -64,11 +65,12 @@ def main():
     args = parser.parse_args()
     production = json.loads((ROOT/'config/rupeezy-production.json').read_text())
     config, quarters = load_config(ROOT/production['signal_config']), load_quarters(args.quarters)
+    starts = price_scale_starts(ROOT/'config/price-scale-starts.json')
     by_symbol = dict(tuple(quarters.groupby('symbol')))
     results = []
     for path in sorted(args.cache.glob('*.parquet')):
         try:
-            results.append(check(path.stem, path, by_symbol.get(path.stem, quarters.iloc[:0]), config))
+            results.append(check(path.stem, path, by_symbol.get(path.stem, quarters.iloc[:0]), config, starts.get(path.stem)))
         except Exception as exc:
             results.append(dict(symbol=path.stem, strict='error', runner='error', error=f'{type(exc).__name__}: {exc}'))
     args.output.write_text(json.dumps(results, indent=1))

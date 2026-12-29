@@ -61,11 +61,12 @@ def decision(strategy, symbol, side, reason, available_at, calendar, **details):
 
 
 class LiveSignalEngine:
-    def __init__(self, production_config, signal_config, calendar, quarters=None, *, etf_universe=None):
+    def __init__(self, production_config, signal_config, calendar, quarters=None, *, etf_universe=None, price_scale_starts=None):
         self.production = production_config
         self.config = load_config(signal_config)
         self.settings = SRSettings()
         self.calendar, self.quarters = calendar, quarters
+        self.price_scale_starts = price_scale_starts or {}
         self.last_checks = {}
         self.features = SessionFeatureCache(calendar)
         self.etf_universe = tuple(etf_universe) if etf_universe is not None else tuple(
@@ -100,7 +101,8 @@ class LiveSignalEngine:
         rows = signals(minutes,cfg,asof=now,resampler=bars)
         # The live decision consumes only the latest row; the screen's rolling
         # price reference still uses the complete observed minute history.
-        rows = apply_screen(rows.tail(1),minutes,
+        since = self.price_scale_starts.get(symbol)
+        rows = apply_screen(rows.tail(1),minutes if since is None else minutes.loc[since:],
             self.quarters.loc[self.quarters.symbol.eq(symbol)] if self.quarters is not None else None,
             self.config.fundamental_screen,max_age_days=self.config.fundamental_max_age_days,resampler=bars,
             reference_minutes=300)

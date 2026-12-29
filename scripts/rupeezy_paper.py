@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 from nifty_strategy.canonical import QUARTERS, UNIVERSE
 from nifty_strategy.etf_rotation import UNIVERSE as ETFS
 from nifty_strategy.execution import ExecutionLedger
-from nifty_strategy.fundamental_screen import load_quarters
+from nifty_strategy.fundamental_screen import load_quarters, price_scale_starts
 from nifty_strategy.live_market_data import LIVE_CACHE_RESERVE_BYTES, LiveMarketCache, atomic_json
 from nifty_strategy.live_signals import LiveSignalEngine, SessionCalendar
 from nifty_strategy.paper_broker import QuotedPaperBroker
@@ -336,7 +336,8 @@ def history(once):
 
 
 def make_scanner(config, sessions, source, cache_root, stocks):
-    engine = LiveSignalEngine(config, ROOT/config['signal_config'], SessionCalendar(sessions, source=source), quarterly_results())
+    engine = LiveSignalEngine(config, ROOT/config['signal_config'], SessionCalendar(sessions, source=source), quarterly_results(),
+        price_scale_starts=price_scale_starts(ROOT/'config/price-scale-starts.json'))
     return SwingScanner(engine, cache_root, stocks)
 
 

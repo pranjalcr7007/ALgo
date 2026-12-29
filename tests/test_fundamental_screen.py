@@ -141,3 +141,23 @@ def test_live_reference_counts_sessions_without_a_closing_quarter_hour():
     live = apply_screen(decisions, minutes, published, "quality_reversion", reference_minutes=300).iloc[0]
     assert pd.isna(strict.entry_discount_from_high) and not strict.buy
     assert abs(live.entry_discount_from_high-.2) < 1e-9 and live.entry_fundamental_status == "approved" and live.buy
+
+
+def test_live_check_ignores_prices_on_an_older_scale(monkeypatch):
+    from pathlib import Path
+    from nifty_strategy.fundamental_screen import price_scale_starts
+    import nifty_strategy.live_signals as live
+    from tests.test_live_signals import engine, minutes
+    starts = price_scale_starts(Path(__file__).resolve().parents[1]/"config/price-scale-starts.json")
+    assert starts["KOTAKBANK"] == pd.Timestamp("2025-12-22", tz="Asia/Kolkata")
+    data, seen = minutes(), []
+    def screen(rows, history, *args, **options):
+        seen.append((history.index[0], options["reference_minutes"]))
+        return apply_screen(rows, history, *args, **options)
+    monkeypatch.setattr(live, "apply_screen", screen)
+    since, now = pd.Timestamp("2026-09-07", tz="Asia/Kolkata"), pd.Timestamp("2026-09-08 10:15:02", tz="Asia/Kolkata")
+    runner = engine()
+    runner.swing("TEST", data, now)
+    runner.price_scale_starts = {"TEST": since}
+    runner.swing("TEST", data, now)
+    assert seen[0][0] == data.index[0] and seen[1][0] >= since and seen[1][1] == 300

@@ -1,5 +1,8 @@
 """Point-in-time quarterly entry gates for the technical swing strategy."""
 
+import json
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
@@ -72,6 +75,11 @@ def quarterly_eligibility(quarters):
                           "has_recent_history": recent_history, "has_history": history,
                           "profitable": profitable, "profit_growth": growth})
     return pd.DataFrame(evaluated)
+
+
+def price_scale_starts(path):
+    """First day of each listed stock's history that is on today's price scale."""
+    return {k: pd.Timestamp(v, tz=TZ) for k, v in json.loads(Path(path).read_text())["starts"].items()}
 
 
 def daily_highs(minutes, least_minutes):

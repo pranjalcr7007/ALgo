@@ -1,0 +1,20 @@
+{
+ "about": "Rupeezy's older history for these stocks is on a different price scale than NSE's daily files show. The quarterly check's one-year high uses prices from this date on.",
+ "starts": {
+  "AIIL": "2025-12-22",
+  "ANANDRATHI": "2025-12-22",
+  "ANGELONE": "2025-12-22",
+  "BRIGADE": "2025-12-22",
+  "CUB": "2025-12-22",
+  "ECLERX": "2025-12-22",
+  "IRB": "2025-12-22",
+  "KOTAKBANK": "2025-12-22",
+  "LALPATHLAB": "2025-12-19",
+  "LICI": "2025-12-22",
+  "MCX": "2025-12-22",
+  "NUVAMA": "2025-12-22",
+  "TRENT": "2025-12-22",
+  "VEDL": "2025-12-22",
+  "ZFCVINDIA": "2025-12-22"
+ }
+}

@@ -60,6 +60,7 @@ This adds a login item that waits for each trading day, runs the command above, 
 ## What is realistic
 
 - Swing entries need a live quote within 30 seconds of the signal, like the live rules. Late signals are recorded as missed, with the reason.
+- The quarterly results check runs when `data/canonical/fundamentals/screener_historical_quarters.csv` exists. It needs a price 15% to 40% below the high of the last 252 sessions. In paper trading a session counts with 300 or more candles, because many stocks have none after 15:15 since August 2026. `config/price-scale-starts.json` lists stocks whose older Rupeezy prices are on another scale. `scripts/rupeezy_veto_check.py` shows what the check would do to every stock.
 - ETF entries work from the 9:15 open until 10:00, the window in `etf-momentum-algo-execution-spec.md`. Each pick gets one simulated order for its full target (`4 x NAV / 6`), filled in parts as shares are offered. It never pays more than 0.5% above the first usable quote or 2% above the review close. Whatever is unfilled at 10:00 is dropped, listed in the report, and not topped up later.
 - The first run with this window upgrades the paper account's stored fill model, and records that in its journal. Older copies of the runner then refuse to open the account.
 - Fills use the quoted bid and ask, at most 10% of displayed depth, plus fees and margin interest.

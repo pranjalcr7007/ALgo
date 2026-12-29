@@ -97,3 +97,5 @@ def test_paper_runs_use_only_known_options():
 def test_freak_opens_are_held_near_the_closes_around_them():
     frame = pd.DataFrame(dict(open=[100., 86., 112., 100.5, 104.], close=[100., 99., 101., 102., 110.]))
     assert without_freak_opens(frame, .01).open.round(4).tolist() == [100., 98.01, 102.01, 100.5, 104.]
+    crash = pd.DataFrame(dict(open=[100., 100.], high=[101., 130.], low=[99., 70.], close=[100., 98.]))
+    assert without_freak_opens(crash, .01)[['low', 'high']].round(4).values.tolist() == [[99., 101.], [95.06, 103.]]

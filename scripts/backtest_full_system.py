@@ -140,13 +140,21 @@ def swing_streams(cache, symbols, start, end, cfg, stretch_limit, names, levels=
     return streams, books
 
 
+ODD_WICK = .03
+
+
 def without_freak_opens(frame, margin):
     """Keep each open within `margin` of the range between the previous close and that day's close.
 
     Many ETF opens are single odd prints that no real order could fill at, such as NIFTYBEES at 132.00 on 20 April 2021
     between closes of 154.09 and 153.29. Only fill prices use the open, so this does not leak into signals."""
     ends = pd.concat([frame.close.shift().fillna(frame.close), frame.close], axis=1)
-    return frame.assign(open=frame.open.clip(ends.min(axis=1)*(1-margin), ends.max(axis=1)*(1+margin)))
+    cleaned = frame.assign(open=frame.open.clip(ends.min(axis=1)*(1-margin), ends.max(axis=1)*(1+margin)))
+    if 'low' in frame:    # resting stops look at the low and high, which have the same odd prints
+        body = cleaned[['open', 'close']]
+        cleaned['low'] = frame.low.clip(lower=body.min(axis=1)*(1-ODD_WICK)).clip(upper=body.min(axis=1))
+        cleaned['high'] = frame.high.clip(upper=body.max(axis=1)*(1+ODD_WICK)).clip(lower=body.max(axis=1))
+    return cleaned
 
 
 def run_one(job):
@@ -275,7 +283,8 @@ DAILY = {**NOW, 'etf_stop_check': 'daily'}
 ENTRY = {f'entry_{rule}_{cost}_{order}': {**DAILY, 'etf_entry_sma': sma, 'etf_entry_slippage': slip, 'etf_order': order, 'seed': None if order == 'rank' else order}
     for rule, sma in (('buy', None), ('skip', 'skip'), ('next', 'next')) for cost, slip in (('open', .001), ('dear', .005)) for order in ('rank', 0, 1, 2)}
 # The same with freak ETF opening prices held within 1% of the nearby closes. 'now' is the monthly stop check used until 29 December 2026.
-CLEAN = {**{name.replace('entry', 'clean', 1): {**o, 'etf_open_margin': .01} for name, o in ENTRY.items()},
+CLEAN = {**{name.replace('stop', 'cleanstop', 1): {**o, 'etf_open_margin': .01} for name, o in STOPS.items()},
+    **{name.replace('entry', 'clean', 1): {**o, 'etf_open_margin': .01} for name, o in ENTRY.items()},
     **{name.replace('stop_monthly', 'clean_now', 1): {**o, 'etf_open_margin': .01} for name, o in STOPS.items() if name.startswith('stop_monthly')}}
 COLUMNS = ['final_equity', 'total_return', 'cagr', 'max_drawdown_daily', 'worst_day', 'margin_liquidations', 'interest_paid',
            'total_transaction_fees', 'swing_pnl', 'etf_pnl', 'swing_trades', 'etf_trades', 'swing_win_rate', 'etf_cash_only_since']

@@ -21,6 +21,8 @@ def review_dates(sessions, frequency):
 
 
 class SharedETF:
+    max_positions = 6
+
     def __init__(self, frames, scores, sessions, leverage=4., fee=.0012, slippage=.001, margin_fractions=None,
                  exposure_limits=None, broker=None, allocation_leverage=None, momentum_exit_enabled=True,
                  review_frequency='monthly', momentum_exit_period=40, cash_only_nav_threshold=None,
@@ -197,14 +199,20 @@ class SharedETF:
         self.momentum_pending.clear()
         return proceeds
 
+    def allocation(self, row, nav, cash_only):
+        return (1. if cash_only else self.allocation_leverage)*nav/self.max_positions
+
+    def pays_cash(self, row, allocation, headroom, nav):
+        """Research hook: buy this one with own cash although borrowing is allowed."""
+        return False
+
     def entries(self, stamp, nav, combined_gross, swing_extra_margin=0.):
         self.observe_nav(stamp, nav)
         if not self.pending:
             return 0.
         date = stamp.tz_localize(None).normalize()
         cash_only = self.cash_only_since is not None
-        fee_kwargs = {'cash_funded': True} if cash_only else {}
-        allocation = (1. if cash_only else self.allocation_leverage)*max(0., nav)/6
+        opening_nav, all_cash = nav, cash_only
         reserve = max(500., nav*.001)
         if self.broker and hasattr(self.broker, 'reserved_margin'):
             reserve += self.leverage*self.broker.reserved_margin()
@@ -232,24 +240,25 @@ class SharedETF:
             if price > row['close']*1.02:
                 self.decisions.append(dict(date=str(date.date()), symbol=symbol, reason='entry_gap_collar'))
                 continue
+            allocation = self.allocation(row, max(0., opening_nav), all_cash)
+            headroom = nav-combined_gross/self.leverage-self.extra_margin()-swing_extra_margin-reserve/self.leverage
+            cash_only = all_cash or self.pays_cash(row, allocation, headroom, opening_nav)
+            fee_kwargs = {'cash_funded': True} if cash_only else {}
             capacity = max(0., (self.leverage*nav-combined_gross-reserve)/
                 (raw+self.leverage*(price-raw+price*self.fee)))
             fraction = 1. if cash_only else self.margin_fractions[symbol] if self.margin_fractions is not None else 1/self.leverage
             if self.margin_fractions is not None or cash_only:
-                headroom = nav-combined_gross/self.leverage-self.extra_margin()-swing_extra_margin-reserve/self.leverage
-                capacity = min(capacity, max(0., headroom/
-                    (raw*fraction+price-raw+price*self.fee)))
+                capacity = min(capacity, max(0., headroom/(raw*fraction+price-raw+price*self.fee)))
             quantity = math.floor(min(capacity, allocation/(price*(1+self.fee)), row['median_volume']*.01))
             if self.exposure_limits is not None:
                 quantity = min(quantity, math.floor(self.exposure_limits[symbol]/price)) if math.isfinite(self.exposure_limits[symbol]) else quantity
             if self.broker and quantity > 0:
                 from .mstock_costs import limit_quantity
-                headroom = nav-combined_gross/self.leverage-self.extra_margin()-swing_extra_margin-reserve/self.leverage
                 def admissible(q):
                     fees = self.broker.fee(symbol, 'etf', 'buy', q, price, stamp, **fee_kwargs)
                     return q*(raw*fraction+price-raw)+fees <= headroom and q*price+fees <= allocation
                 quantity = limit_quantity(quantity, admissible)
-            if quantity < 1 or len(self.positions) >= 6:
+            if quantity < 1 or len(self.positions) >= self.max_positions:
                 self.decisions.append(dict(date=str(date.date()), symbol=symbol, reason='shared_funding_capacity'))
                 continue
             fees = (self.broker.fee(symbol, 'etf', 'buy', quantity, price, stamp, record=True, **fee_kwargs)

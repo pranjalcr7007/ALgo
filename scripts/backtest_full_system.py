@@ -195,7 +195,7 @@ def prices_during_day(frame, minutes, at, window=FILL_MINUTES):
     return pd.DataFrame(dict(known=m[m.minute.lt(at)].groupby('day').close.last()*before, fill=fill*scale)).reindex(last.index)
 
 
-def intraday_reviews(frames, sessions, start, frequency, at, prices, period=40):
+def intraday_reviews(frames, sessions, start, frequency, at, prices, period=40, past=None):
     """Reviews done at minute `at`: scores and SMA exits with the price known then in place of the close. A date on which under
     half of the ETFs have such a price is left out, so it keeps the closing review."""
     out, time = {}, f'{(555+at)//60:02d}:{(555+at)%60:02d}'
@@ -205,18 +205,20 @@ def intraday_reviews(frames, sessions, start, frequency, at, prices, period=40):
         known = {s: v for s, v in known.items() if v > 0}
         if day < start or len(known) < len(listed)/2:
             continue
-        past, flagged = {}, set()
+        seen, flagged = {}, set()
         for s, f in frames.items():
             f = f.loc[:day, ['close', 'volume']].copy()
             if day in f.index and len(f) > 1:    # without a price by then, the previous close; the day's volume is not known yet
                 f.loc[day, 'close'] = known.get(s, f.close.iloc[-2])
                 f.loc[day, 'volume'] = f.volume.iloc[-2]
-            past[s] = f
+            seen[s] = f
             days = sessions[sessions <= day][-period-2:]
             if bool(momentum_exit_flags(f.close, days, period).iloc[-1]):
                 flagged.add(s)
         fills = {s: float(prices[s].fill[day]) for s in known if prices[s].fill.get(day, np.nan) > 0}
-        out[day] = dict(time=time, scores=pd.DataFrame(rank_at(past, day, sessions, universe=list(frames))[0]), flagged=flagged, fills=fills)
+        out[day] = dict(time=time, scores=pd.DataFrame(rank_at(seen, day, sessions, universe=list(frames))[0]), flagged=flagged, fills=fills)
+        if past is not None:
+            past[day] = seen
     return out
 
 

@@ -42,22 +42,25 @@ class Rules:
     min_stop: float = 0.0  # widen any stop closer than this share of price
     weekdays: bool = False
     side: int = 0
+    close_at_end: bool = False  # value a trade still open at the end of the data instead of leaving it out
 
 
-def resample(m: pd.DataFrame, tf: str = "5min") -> pd.DataFrame:
-    return m.resample(tf).agg({"o": "first", "h": "max", "l": "min", "c": "last", "v": "sum"}).dropna()
+def resample(m: pd.DataFrame, tf: str = "5min", offset: str = "0min") -> pd.DataFrame:
+    return m.resample(tf, **({} if tf.endswith("D") else {"offset": offset})).agg({"o": "first", "h": "max", "l": "min", "c": "last", "v": "sum"}).dropna()
 
 
-def features(minute: pd.DataFrame, day_offset: str = "0h", tf: str = "5min", weekly: bool = False) -> dict:
+def features(minute: pd.DataFrame, day_offset: str = "0h", tf: str = "5min", weekly: bool = False,
+             bar_offset: str = "0min", min_bars: int = 60) -> dict:
     """Everything a rule may use at the close of each signal bar, from past data only.
 
+    `bar_offset` lines candles up with a market that opens at, say, 9:15.
     `weekly` uses last week's high and low as the levels instead of yesterday's.
     """
     bars = resample(minute)
     day = (bars.index + pd.Timedelta(day_offset)).floor("D")
     g = bars.groupby(day)
     daily = g.agg(o=("o", "first"), h=("h", "max"), l=("l", "min"), c=("c", "last"), n=("c", "size"))
-    daily = daily[daily.n >= 60]  # a few stray candles are not a trading day
+    daily = daily[daily.n >= min_bars]  # a few stray candles are not a trading day
     pc = daily.c.shift()
     tr = np.maximum(daily.h, pc) - np.minimum(daily.l, pc)
     atr = tr.ewm(alpha=1 / 14, min_periods=14, adjust=False).mean()
@@ -70,7 +73,7 @@ def features(minute: pd.DataFrame, day_offset: str = "0h", tf: str = "5min", wee
         week = daily.groupby(monday).agg(pdh=("h", "max"), pdl=("l", "min")).shift()
         prior[["pdh", "pdl"]] = week.reindex(monday).values
     if tf != "5min":
-        bars = resample(minute, tf)
+        bars = resample(minute, tf, bar_offset)
         day = (bars.index + pd.Timedelta(day_offset)).floor("D")
     period = day - pd.to_timedelta(day.dayofweek, unit="D") if weekly else day
     prior = prior.reindex(day)
@@ -98,7 +101,7 @@ def features(minute: pd.DataFrame, day_offset: str = "0h", tf: str = "5min", wee
 @nb.njit(cache=True)
 def _run(after, bar, mo, mh, ml, mc, mday, h, l, c, day, perh, perl, th, tl, wd, pdh, pdl, atr, trend, use_trend, today, rr, buf, day_stop,
          atr_min, round_stop, stop_scale, pullback, every, day_exit, weekdays, side_only,
-         min_stop):
+         min_stop, close_at_end):
     n, nm = len(h), len(mo)
     out = []
     missed = 0
@@ -212,7 +215,7 @@ def _run(after, bar, mo, mh, ml, mc, mday, h, l, c, day, perh, perl, th, tl, wd,
                 if (k > e or pullback == 0) and (mh[k] > tgt if d == 1 else ml[k] < tgt):
                     res, xp, why = k, tgt, 1
                     break
-                if day_exit and (k == nm - 1 or mday[k + 1] != mday[k]):
+                if (day_exit and (k == nm - 1 or mday[k + 1] != mday[k])) or (close_at_end and k == nm - 1):
                     res, xp, why = k, mc[k], 2
                     break
             if res < 0:
@@ -232,7 +235,7 @@ def run(f: dict, r: Rules) -> pd.DataFrame:
         f["after"], f["bar"], f["mo"], f["mh"], f["ml"], f["mc"], f["mday"],
         f["h"], f["l"], f["c"], f["day"], f["perh"], f["perl"], f["th"], f["tl"], f["wd"], f["pdh"], f["pdl"], f["atr"], trend,
         bool(r.trend), r.level == "today", r.rr, r.buffer, r.day_stop, r.atr_min, r.round_stop,
-        r.stop_scale, r.pullback, r.every_sweep, r.day_exit, r.weekdays, r.side, r.min_stop)
+        r.stop_scale, r.pullback, r.every_sweep, r.day_exit, r.weekdays, r.side, r.min_stop, r.close_at_end)
     t = pd.DataFrame(out, columns=COLS).astype({"e": int, "x": int})
     t["time"], t["end"] = f["mindex"][t.e], f["mindex"][t.x]
     t.attrs["missed"] = missed

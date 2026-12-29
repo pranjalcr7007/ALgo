@@ -313,14 +313,14 @@ CLEAN = {**{name.replace('stop', 'cleanstop', 1): {**o, 'etf_open_margin': .01} 
     **{name.replace('entry', 'clean', 1): {**o, 'etf_open_margin': .01} for name, o in ENTRY.items()},
     **{name.replace('stop_monthly', 'clean_now', 1): {**o, 'etf_open_margin': .01} for name, o in STOPS.items() if name.startswith('stop_monthly')}}
 # The same with real minute prices for ETF fills (`--etf-minutes`); days without them keep the corrected daily opens.
-MINUTE = {name.replace('clean', 'minute', 1): {**o, 'etf_minute_opens': True} for name, o in CLEAN.items()}
+MINUTE_RUNS = {name.replace('clean', 'minute', 1): {**o, 'etf_minute_opens': True} for name, o in CLEAN.items()}
 COLUMNS = ['final_equity', 'total_return', 'cagr', 'max_drawdown_daily', 'worst_day', 'margin_liquidations', 'interest_paid',
            'total_transaction_fees', 'swing_pnl', 'etf_pnl', 'swing_trades', 'etf_trades', 'swing_win_rate', 'etf_cash_only_since']
 
 
 def run(args):
     jobs = {**RUNS, **{f'{name}_order{seed}': {**RUNS[name], 'seed': seed} for seed in range(args.seeds) for name in ('full', 'full_paper')}}
-    jobs = {k: v for k, v in {**jobs, **OCTOBER, **PAPER, **STOPS, **ENTRY, **CLEAN, **MINUTE}.items() if (k in args.only if args.only else k in jobs)}
+    jobs = {k: v for k, v in {**jobs, **OCTOBER, **PAPER, **STOPS, **ENTRY, **CLEAN, **MINUTE_RUNS}.items() if (k in args.only if args.only else k in jobs)}
     rows = []
     with get_context('fork').Pool(args.workers) as pool:
         for label, summary in pool.imap_unordered(run_one, [(k, args, v) for k, v in jobs.items()], chunksize=1):

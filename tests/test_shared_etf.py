@@ -231,3 +231,21 @@ def test_live_stops_fill_at_the_level_or_at_a_lower_open():
     # That day's high counts from the next day, whose open is already below the raised stop.
     assert run({2: (100, 120, 95, 118)}, live_trail=.10) == [('04 09:15', 100., 'live_trailing_stop')]
     assert run({1: (100, 100, 50, 95)}) == []
+
+
+def test_etf_already_due_for_the_sma_exit_can_be_skipped_or_replaced():
+    dates = pd.bdate_range('2024-01-01', periods=60)
+    steady = pd.Series(100., index=dates)
+    falling = steady.copy()
+    falling.iloc[45:] = 90.
+    names = list('ABCDEFGH')
+    frames = {s: pd.DataFrame({'open': p, 'close': p}) for s, p in ((s, falling if s == 'B' else steady) for s in names)}
+    day = next(d for d in dates[50:] if d.weekday() == 0)
+    scores = pd.DataFrame([dict(signal_date=str(day.date()), symbol=s, rank=i, target=i <= 6, entry_gate=True, median_volume=1e6, close=100.)
+                           for i, s in enumerate(names, 1)])
+
+    def picks(rule):
+        etf = SharedETF(frames, scores, dates, review_frequency='weekly', entry_sma=rule)
+        etf.signals(day.tz_localize('Asia/Kolkata')+pd.Timedelta(hours=15, minutes=29))
+        return ''.join(r['symbol'] for r in etf.pending['targets'])
+    assert (picks(None), picks('skip'), picks('next')) == ('ABCDEF', 'ACDEF', 'ACDEFG')

@@ -25,7 +25,7 @@ class SharedETF:
                  exposure_limits=None, broker=None, allocation_leverage=None, momentum_exit_enabled=True,
                  review_frequency='monthly', momentum_exit_period=40, cash_only_nav_threshold=None,
                  mtf_eligible_only=False, entry_slippage=None, entry_order=None, stop_check='monthly',
-                 live_stop=None, live_trail=None):
+                 live_stop=None, live_trail=None, entry_sma=None):
         self.frames, self.scores, self.sessions = frames, scores, sessions
         self.leverage, self.fee, self.slip = leverage, fee, slippage
         self.entry_slip = slippage if entry_slippage is None else entry_slippage
@@ -67,6 +67,11 @@ class SharedETF:
         if any(x is not None and not 0 < x < 1 for x in (live_stop, live_trail)):
             raise ValueError('Invalid ETF live stop')
         self.live_stop, self.live_trail = live_stop, live_trail
+        # Research only: an ETF whose SMA exit is already on at the review close is not bought. 'skip' leaves its place empty,
+        # 'next' ranks without it, so the next ETF moves up.
+        if entry_sma not in (None, 'skip', 'next'):
+            raise ValueError('Invalid ETF entry SMA rule')
+        self.entry_sma = entry_sma
         self.stop_checks = set(sessions if stop_check == 'daily' else review_dates(sessions, stop_check))
         self.reviews = set(review_dates(sessions, review_frequency))
 
@@ -241,8 +246,15 @@ class SharedETF:
             rows = self.scores[self.scores.signal_date.eq(str(date.date()))]
             if rows.empty:
                 raise ValueError(f'Missing causal ETF scores {date}')
-            targets = rows[rows.target.eq(True)].sort_values('rank').to_dict('records')
+            exiting = {s for s in rows.symbol if bool(self.flags[s].loc[date])} if self.entry_sma else set()
+            if self.entry_sma == 'next':
+                rows = rows[rows['rank'].notna() & ~rows.symbol.isin(exiting)].sort_values('rank').head(6)
+            else:
+                rows = rows[rows.target.eq(True)].sort_values('rank')
+            targets = rows.to_dict('records')
         names = {r['symbol'] for r in targets} if date in self.reviews else set(self.positions)
+        if self.entry_sma and date in self.reviews:
+            targets = [r for r in targets if r['symbol'] not in exiting]
         exits = []
         for symbol, p in self.positions.items():
             if date in self.stop_checks:

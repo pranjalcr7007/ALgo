@@ -34,3 +34,15 @@ The Nifty 500 made +90% (-19%).
 - Results are the standalone company figures, as in October. In 2021-2024 about one evaluation in ten lacked enough history.
 
 Commands and runs: `research/quarterly_check_2026-12-29/run.sh`.
+
+## Checked against the production rules of 29 December 2026
+
+These runs follow every line of the final production strategy, so nothing was rerun. The list leaves out the quarterly check, so "check off" is
+the list as written. Checked in the code and on the trades of the run with the check on:
+
+- Swing: the largest position was 40% of Rs 20 lakh and the largest planned loss 2.4% of it. Targets and stops filled at 6% less 0.05% slippage.
+- ETFs: orders went in on the second trading day of the week. Of 491 purchases, 62% reached at least 95% of 4 x NAV / 6 and the median reached
+  99.6% (NAV taken from the previous close). The rest stopped short because margin or the volume limit ran out; 16% got under a quarter.
+- ETF purchases here fill at once, at the day's open plus 0.1%. Paper trading now works each order until 10:00, so its prices will differ.
+- The 15% and 20% ETF stops are reviewed monthly, as configured. The Rs 20 lakh rule was on but never triggered: the account peaked at Rs 19.49 lakh.
+- Two entry filters are in the configuration but not in the list: hourly turnover above Rs 100 crore, and only stocks and ETFs that allow margin.

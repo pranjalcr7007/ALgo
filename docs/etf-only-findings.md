@@ -2,7 +2,7 @@
 
 > **Correction, 29 December 2026:** the ETF results below are inflated. NSE's daily files have odd ETF opening prints that no real order could
 > fill at (NIFTYBEES at 132.00 on 20 April 2021 between closes of 154.09 and 153.29). With opens held within 1% of the nearby closes, ETFs alone
-> under the current rules make about +165% at 0.1% buying cost and -42% at 0.5%, instead of +1,834% and +456%. Corrected runs are pending.
+> under the current rules make about +165% at 0.1% buying cost and -42% at 0.5%, instead of +1,834% and +456%. Corrected results: docs/current-strategy-2021-2026.md.
 
 Run 27 December 2026 with the production rules and `SharedETF` class: weekly top six of 43 ETFs, exit after two closes
 below the 40-day average, monthly 15% stop and 20% trailing stop. No rule was changed. Rs 5 lakh start, no swing trades.

@@ -583,7 +583,9 @@ def daily_report(ledger, events, day):
     fills = [e for e in events if e['event'] == 'fill']
     equity = [e for e in events if e['event'] == 'equity']
     scans = [e for e in events if e['event'] == 'scan']
-    missed = [e for e in events if e['event'] == 'missed_entry']
+    # A pick put back in the queue counts as missed only if it was missed again afterwards.
+    reopened = {e['signal_id']: e['at'] for e in events if e['event'] == 'entry_reopened'}
+    missed = [e for e in events if e['event'] == 'missed_entry' and e['at'] > reopened.get(e.get('signal_id'), '')]
     unfinished = [e for e in events if e['event'] == 'entry_unfinished']
     signals = [e for e in events if e['event'] == 'signal']
     snapshot = ledger.snapshot()
@@ -616,7 +618,8 @@ def daily_report(ledger, events, day):
         lines += [f'- Stocks checked in the last scan: {latest["checked"]}',
             f'- Skipped for missing history: {sum(latest["skipped"].values())}',
             f'- Slowest scan: {summary["slowest_scan_seconds"]:.1f} seconds']
-    if any(e['event'] == 'session_started' and e.get('quarterly_check') is False for e in events):
+    starts = [e for e in events if e['event'] == 'session_started']
+    if starts and starts[-1].get('quarterly_check') is False:
         lines += ['- Quarterly results check: off, because the results file is missing. Stocks it would block can be bought.']
     lines += ['', "Today's candles come from sampled live quotes, so some signals can differ from official candles.", '']
     return summary, '\n'.join(lines)

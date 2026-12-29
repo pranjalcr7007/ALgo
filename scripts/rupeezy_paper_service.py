@@ -30,7 +30,7 @@ from nifty_strategy.paper_session import CLOSE, OPEN
 from nifty_strategy.rupeezy_readonly import BrokerCheckError, load_settings
 from nifty_strategy.runtime_supervisor import RuntimeLease
 from nifty_strategy.strategy import TZ
-from scripts import rupeezy_autologin
+from scripts import refresh_quarterly_results, rupeezy_autologin
 from scripts.rupeezy_connect import PORT, finish_login, login_url, modified, wait_for_callback
 from scripts.rupeezy_paper import JOURNAL, LOGIN_ERRORS, LOGIN_EXIT, RUNNING_EXIT, RUNTIME, connect, now_ist, paper_calendar, python
 
@@ -209,18 +209,49 @@ class Service:
             process.terminate()
             process.wait(timeout=20)
 
+    def results(self):
+        """Add new quarterly results once a day from 8:05, before the session reads them."""
+        done, tries = None, 0
+        while not self.stop.is_set():
+            now = self.clock()
+            day = str(now.date())
+            if day != done and now >= now.normalize()+START and refresh_quarterly_results.ready():
+                tries += 1
+                ok = self.refresh()
+                if ok or tries == 3:
+                    done, tries = day, 0
+                    last = refresh_quarterly_results.last_success()
+                    if not ok and not self.stop.is_set() and (last is None or (now.tz_localize(None)-last).days >= 3):
+                        notify('The quarterly results have not refreshed for 3 days. Trading continues with the older file.')
+                else:
+                    self.stop.wait(1800)
+            self.stop.wait(60)
+
+    def refresh(self, limit=2400):
+        process = subprocess.Popen(['nice', '-n', '15', sys.executable, str(ROOT/'scripts/refresh_quarterly_results.py')],
+            cwd=ROOT, start_new_session=True)
+        end = time.monotonic()+limit
+        while process.poll() is None and not self.stop.is_set() and time.monotonic() < end:
+            self.stop.wait(1)
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGTERM)
+            process.wait(timeout=20)
+        return process.returncode == 0
+
     def serve(self):
         for name in (signal.SIGINT, signal.SIGTERM):
             signal.signal(name, lambda *_: self.stop.set())
         awake('-s')  # Applies only on mains power.
-        page = threading.Thread(target=self.dashboard)
-        page.start()
+        threads = [threading.Thread(target=self.dashboard), threading.Thread(target=self.results)]
+        for thread in threads:
+            thread.start()
         try:
             while not self.stop.is_set():
                 self.step()
         finally:
             self.stop.set()
-            page.join(timeout=30)
+            for thread in threads:
+                thread.join(timeout=30)
         self.state('stopped')
         return 0
 

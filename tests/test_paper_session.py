@@ -602,3 +602,14 @@ def test_a_pick_dropped_by_the_short_window_is_reopened_the_same_day_only(tmp_pa
     assert paper.ledger.positions()[0]['quantity'] > 0
     paper.runtime._state(pick['signal_id'], 'EXPIRED_NO_POSTPONED_ENTRY')
     assert paper.runtime.reopen_etf_entries(at('14:55:00')) == []  # Already ordered.
+
+
+def test_the_report_uses_the_day_s_last_state(tmp_path):
+    paper, _ = build(tmp_path)
+    paper.log('session_started', at('09:00:00'), quarterly_check=False)
+    for name in ('BACK', 'GONE'):
+        paper.log('missed_entry', at('09:15:30'), signal_id=name, strategy='etf', symbol=name, reason='x')
+    paper.log('session_started', at('14:43:00'), quarterly_check=True)
+    paper.log('entry_reopened', at('14:43:00'), signal_id='BACK', strategy='etf', symbol='BACK')
+    summary, text = daily_report(paper.ledger, read_log(tmp_path/'log.jsonl'), '2026-10-08')
+    assert summary['missed_entries'] == 1 and 'GONE' in text and 'BACK' not in text and 'check: off' not in text

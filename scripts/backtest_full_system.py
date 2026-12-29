@@ -140,6 +140,15 @@ def swing_streams(cache, symbols, start, end, cfg, stretch_limit, names, levels=
     return streams, books
 
 
+def without_freak_opens(frame, margin):
+    """Keep each open within `margin` of the range between the previous close and that day's close.
+
+    Many ETF opens are single odd prints that no real order could fill at, such as NIFTYBEES at 132.00 on 20 April 2021
+    between closes of 154.09 and 153.29. Only fill prices use the open, so this does not leak into signals."""
+    ends = pd.concat([frame.close.shift().fillna(frame.close), frame.close], axis=1)
+    return frame.assign(open=frame.open.clip(ends.min(axis=1)*(1-margin), ends.max(axis=1)*(1+margin)))
+
+
 def run_one(job):
     label, args, options = job
     production = production_parameters(CONFIG)
@@ -149,6 +158,8 @@ def run_one(job):
     start, end = pd.Timestamp(args.start, tz=IST), pd.Timestamp(args.end, tz=IST)+pd.Timedelta(days=1)
     frames, sessions, _ = load_etfs(args.etf_prices, ETF_DATA_END)
     frames = {s: f for s, f in frames.items() if s not in o['without_etfs']}
+    if o['etf_open_margin'] is not None:
+        frames = {s: without_freak_opens(f, o['etf_open_margin']) for s, f in frames.items()}
     quality = pd.read_csv(args.out/'stock-quality.csv')
     symbols = list(quality.loc[quality.status.eq('accepted') & quality.signals.gt(0), 'symbol'])
     # Same-minute signals are taken in name order. A seed replaces that order with a random one.
@@ -228,7 +239,7 @@ def run_one(job):
 
 DEFAULTS = dict(levels='levels', swing=True, etf=True, margin=True, seed=None, sizing='production_planned_stop', eligible_only=True,
                 uniform=False, review='weekly', etf_order=None, etf_entry_slippage=None, etf_stop_check='monthly',
-                etf_live_stop=None, etf_live_trail=None, etf_entry_sma=None, without_etfs=(),
+                etf_live_stop=None, etf_live_trail=None, etf_entry_sma=None, etf_open_margin=None, without_etfs=(),
                 forced_sale_level=1.)    # 1 sells when initial margin runs short; 0 never does, as in paper trading today
 RUNS = dict(full={}, etf_only=dict(swing=False), swing_only=dict(etf=False), full_no_margin=dict(margin=False),
     etf_only_no_margin=dict(swing=False, margin=False), full_5lakh=dict(capital=500000.),
@@ -263,13 +274,16 @@ STOPS = {f'stop_{rule}_{cost}_{order}': {**NOW, **o, 'etf_entry_slippage': slip,
 DAILY = {**NOW, 'etf_stop_check': 'daily'}
 ENTRY = {f'entry_{rule}_{cost}_{order}': {**DAILY, 'etf_entry_sma': sma, 'etf_entry_slippage': slip, 'etf_order': order, 'seed': None if order == 'rank' else order}
     for rule, sma in (('buy', None), ('skip', 'skip'), ('next', 'next')) for cost, slip in (('open', .001), ('dear', .005)) for order in ('rank', 0, 1, 2)}
+# The same with freak ETF opening prices held within 1% of the nearby closes. 'now' is the monthly stop check used until 29 December 2026.
+CLEAN = {**{name.replace('entry', 'clean', 1): {**o, 'etf_open_margin': .01} for name, o in ENTRY.items()},
+    **{name.replace('stop_monthly', 'clean_now', 1): {**o, 'etf_open_margin': .01} for name, o in STOPS.items() if name.startswith('stop_monthly')}}
 COLUMNS = ['final_equity', 'total_return', 'cagr', 'max_drawdown_daily', 'worst_day', 'margin_liquidations', 'interest_paid',
            'total_transaction_fees', 'swing_pnl', 'etf_pnl', 'swing_trades', 'etf_trades', 'swing_win_rate', 'etf_cash_only_since']
 
 
 def run(args):
     jobs = {**RUNS, **{f'{name}_order{seed}': {**RUNS[name], 'seed': seed} for seed in range(args.seeds) for name in ('full', 'full_paper')}}
-    jobs = {k: v for k, v in {**jobs, **OCTOBER, **PAPER, **STOPS, **ENTRY}.items() if (k in args.only if args.only else k in jobs)}
+    jobs = {k: v for k, v in {**jobs, **OCTOBER, **PAPER, **STOPS, **ENTRY, **CLEAN}.items() if (k in args.only if args.only else k in jobs)}
     rows = []
     with get_context('fork').Pool(args.workers) as pool:
         for label, summary in pool.imap_unordered(run_one, [(k, args, v) for k, v in jobs.items()], chunksize=1):

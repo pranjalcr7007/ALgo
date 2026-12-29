@@ -3,7 +3,7 @@ import json
 import pandas as pd
 
 from nifty_strategy.sr_backtest import SR_COLUMNS
-from scripts.backtest_full_system import CONFIG, DEFAULTS, OCTOBER, PAPER, RUNS, counted_days, prepare_symbol, signal_config, swing_streams
+from scripts.backtest_full_system import CONFIG, DEFAULTS, OCTOBER, PAPER, RUNS, counted_days, prepare_symbol, signal_config, swing_streams, without_freak_opens
 from scripts.backtest_qa_stretch import production_parameters
 
 IST = 'Asia/Kolkata'
@@ -92,3 +92,8 @@ def test_only_days_with_300_minutes_count_towards_the_one_year_high():
 
 def test_paper_runs_use_only_known_options():
     assert all(set(v) <= {*DEFAULTS, 'cash_only_threshold'} for v in PAPER.values())
+
+
+def test_freak_opens_are_held_near_the_closes_around_them():
+    frame = pd.DataFrame(dict(open=[100., 86., 112., 100.5, 104.], close=[100., 99., 101., 102., 110.]))
+    assert without_freak_opens(frame, .01).open.round(4).tolist() == [100., 98.01, 102.01, 100.5, 104.]

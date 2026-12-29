@@ -74,8 +74,22 @@ def quarterly_eligibility(quarters):
     return pd.DataFrame(evaluated)
 
 
+def daily_highs(minutes, least_minutes):
+    """Daily highs of sessions with at least this many one-minute candles."""
+    days = minutes.index.tz_convert(TZ).tz_localize(None).as_unit("ns").asi8//86_400_000_000_000
+    grouped = pd.Series(minutes.high.to_numpy()).groupby(days)
+    highs = grouped.max()[grouped.size() >= least_minutes]
+    highs.index = pd.to_datetime(highs.index.to_numpy()*86_400_000_000_000).tz_localize(TZ).as_unit("ns")
+    return highs
+
+
 def apply_screen(decisions, minutes, quarters, screen, min_discount=.15, max_discount=.40,
-                 max_age_days=None, *, resampler=None):
+                 max_age_days=None, *, resampler=None, reference_minutes=None):
+    """`reference_minutes` lets sessions with a few missing candles count towards the price reference.
+
+    Many stocks have had no candles in the last 15 minutes since NSE's closing auction began,
+    so a one-year live history can hold fewer than 200 full sessions.
+    """
     if screen not in SCREENS:
         raise ValueError(f"Unknown fundamental screen: {screen}")
     result = decisions.copy()
@@ -110,14 +124,18 @@ def apply_screen(decisions, minutes, quarters, screen, min_discount=.15, max_dis
     result["entry_fundamental_quarter"] = aligned["quarter"]
     result["entry_discount_from_high"] = np.nan
     if screen == "quality_reversion":
-        daily = resampler(375) if resampler is not None else resample_closed(minutes, 375)
         # The signal's reference uses only fully completed earlier sessions.
-        reference = daily.high.shift(1).rolling(252, min_periods=200).max()
-        reference.index = reference.index.normalize().as_unit("ns")
+        if reference_minutes is None:
+            daily = resampler(375) if resampler is not None else resample_closed(minutes, 375)
+            reference = daily.high.shift(1).rolling(252, min_periods=200).max()
+            reference.index = reference.index.normalize().as_unit("ns")
+        else:
+            reference = daily_highs(minutes, reference_minutes).rolling(252, min_periods=200).max()
         dates = pd.DatetimeIndex(result.index.normalize(), name="date")
         dated = pd.DataFrame(index=dates)
         prior_high = pd.merge_asof(dated, reference.rename("prior_high"),
-                                   left_index=True, right_index=True, direction="backward")
+                                   left_index=True, right_index=True, direction="backward",
+                                   allow_exact_matches=reference_minutes is None)
         discount = 1 - result.close.to_numpy() / prior_high.prior_high.to_numpy()
         result["entry_discount_from_high"] = discount
         discount = pd.Series(discount, index=result.index)

@@ -102,7 +102,8 @@ class LiveSignalEngine:
         # price reference still uses the complete observed minute history.
         rows = apply_screen(rows.tail(1),minutes,
             self.quarters.loc[self.quarters.symbol.eq(symbol)] if self.quarters is not None else None,
-            self.config.fundamental_screen,max_age_days=self.config.fundamental_max_age_days,resampler=bars)
+            self.config.fundamental_screen,max_age_days=self.config.fundamental_max_age_days,resampler=bars,
+            reference_minutes=300)
         features = hourly_stretch(minutes,resampler=bars)
         if rows.empty or features.empty:
             return None

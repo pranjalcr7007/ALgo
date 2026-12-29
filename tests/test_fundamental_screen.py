@@ -124,3 +124,20 @@ def test_filing_timestamp_and_revision_change_eligibility_as_of_publication(tmp_
     screened = apply_screen(decisions, pd.DataFrame(), loaded, "profit_growth")
     assert screened.buy.tolist() == [True, True, False]
     assert quarterly_eligibility(loaded).has_history.iloc[-1]
+
+
+def test_live_reference_counts_sessions_without_a_closing_quarter_hour():
+    days = pd.bdate_range("2023-01-02", periods=203, tz="Asia/Kolkata")
+    frames = []
+    for n, day in enumerate(days):
+        index = pd.date_range(day + pd.Timedelta(hours=9, minutes=15), periods=375 if n < 100 else 360, freq="min")
+        frames.append(pd.DataFrame(dict(open=80., high=100. if n < 202 else 500., low=79., close=80., volume=10), index=index))
+    frames[201]["high"] = 110.  # The session just before the decision counts; the decision's own never does.
+    minutes = pd.concat(frames)
+    decisions = pd.DataFrame(dict(close=[88.], buy=[True]), index=minutes.index[-1:])
+    published = quarters()
+    published["available_date"] = days[-1] - pd.Timedelta(days=1)
+    strict = apply_screen(decisions, minutes, published, "quality_reversion").iloc[0]
+    live = apply_screen(decisions, minutes, published, "quality_reversion", reference_minutes=300).iloc[0]
+    assert pd.isna(strict.entry_discount_from_high) and not strict.buy
+    assert abs(live.entry_discount_from_high-.2) < 1e-9 and live.entry_fundamental_status == "approved" and live.buy

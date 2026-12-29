@@ -529,7 +529,7 @@ def etf_pick(rank=1, symbol='TEST', close=100.):
 
 def etf_session(tmp_path, symbols=('TEST',)):
     paper, _ = build(tmp_path, symbols=symbols)
-    paper.runtime.etf_entry_window, paper.runtime.mark_age_seconds = pd.Timedelta(minutes=45), 60
+    paper.runtime.etf_entry_window, paper.runtime.mark_age_seconds = pd.Timedelta(minutes=375), 60
     paper.ledger._put('paper_model', 'etf_review', dict(day='2026-10-07'))
     paper.broker = QuotedPaperBroker(paper.runtime)
     return paper
@@ -548,7 +548,7 @@ def test_etf_entry_fills_in_parts_up_to_its_full_target(tmp_path, clock):
     assert events(tmp_path, 'missed_entry') == [] and events(tmp_path, 'entry_unfinished') == []
 
 
-def test_etf_entry_waits_out_a_wide_spread_then_stops_at_ten(tmp_path, clock):
+def test_etf_entry_waits_out_a_wide_spread_then_stops_at_the_close(tmp_path, clock):
     paper = etf_session(tmp_path)
     paper.queue(etf_pick(close=95.), at('09:10:00'))
     send(paper, clock, at('09:15:02'))
@@ -556,29 +556,49 @@ def test_etf_entry_waits_out_a_wide_spread_then_stops_at_ten(tmp_path, clock):
     for when in ('09:40:00', '09:40:02', '09:40:04'):
         send(paper, clock, at(when), price=95.5, depth=500)
     assert paper.ledger.positions()[0]['quantity'] == 50
-    send(paper, clock, at('09:41:00'), price=96.5, depth=500)  # Above the order's limit.
+    send(paper, clock, at('13:41:00'), price=97.5, depth=500)  # Above the order's limit.
     assert paper.ledger.positions()[0]['quantity'] == 50
-    send(paper, clock, at('10:00:02'), price=95.5, depth=500)
+    paper.on_clock(at('15:29:59'))
+    assert paper.ledger.orders()[0]['state'] == 'PARTIAL'
+    paper.on_clock(at('15:30:01'))  # No quote needed.
     assert paper.ledger.orders()[0]['state'] == 'CANCELLED' and paper.ledger.positions()[0]['quantity'] == 50
     assert events(tmp_path, 'entry_unfinished')[0]['filled'] == 50
     assert 'bought 50 of' in daily_report(paper.ledger, read_log(tmp_path/'log.jsonl'), '2026-10-08')[1]
 
 
-def test_etf_pick_never_affordable_is_missed_at_ten(tmp_path, clock):
+def test_etf_pick_never_affordable_is_missed_at_the_close(tmp_path, clock):
     paper = etf_session(tmp_path)
     paper.queue(etf_pick(close=90.), at('09:10:00'))
-    send(paper, clock, at('09:59:58'))
+    send(paper, clock, at('15:29:58'))
     assert events(tmp_path, 'missed_entry') == []
-    send(paper, clock, at('10:00:01'))
+    paper.on_clock(at('15:30:01'))
     assert 'review close' in events(tmp_path, 'missed_entry')[0]['reason']
 
 
-def test_the_stored_fill_model_upgrades_once_and_never_back(tmp_path):
+def test_the_stored_fill_model_upgrades_through_each_window_and_never_back(tmp_path):
     paper, _ = build(tmp_path)
-    paper.runtime.etf_entry_window = pd.Timedelta(minutes=45)
-    QuotedPaperBroker(paper.runtime)
-    QuotedPaperBroker(paper.runtime)
-    assert paper.ledger._get('paper_model', 'policy')['etf_entry_minutes'] == 45
+    first = paper.ledger._get('paper_model', 'policy')
+    for previous in (first, dict(first, version=2, etf_entry_minutes=45.)):
+        with paper.ledger.db:
+            paper.ledger._put('paper_model', 'policy', previous)
+        paper.runtime.etf_entry_window = pd.Timedelta(minutes=375)
+        QuotedPaperBroker(paper.runtime)
+        QuotedPaperBroker(paper.runtime)
+        assert paper.ledger._get('paper_model', 'policy')['etf_entry_minutes'] == 375
     paper.runtime.etf_entry_window = None
     with pytest.raises(ValueError, match='Paper model changed'):
         QuotedPaperBroker(paper.runtime)
+
+
+def test_a_pick_dropped_by_the_short_window_is_reopened_the_same_day_only(tmp_path, clock):
+    paper = etf_session(tmp_path)
+    pick = etf_pick()
+    paper.queue(pick, at('09:10:00'))
+    paper.runtime._state(pick['signal_id'], 'EXPIRED_NO_POSTPONED_ENTRY')
+    assert paper.runtime.reopen_etf_entries(at('15:30:01')) == []
+    assert [s['symbol'] for s in paper.runtime.reopen_etf_entries(at('14:50:00'))] == ['TEST']
+    for second in (0, 2, 4, 6):
+        send(paper, clock, at('14:50:00')+pd.Timedelta(seconds=second))
+    assert paper.ledger.positions()[0]['quantity'] > 0
+    paper.runtime._state(pick['signal_id'], 'EXPIRED_NO_POSTPONED_ENTRY')
+    assert paper.runtime.reopen_etf_entries(at('14:55:00')) == []  # Already ordered.

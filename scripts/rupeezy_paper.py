@@ -45,8 +45,8 @@ LOGIN_ERRORS = {'auth_code_invalid_or_expired', 'broker_http_401', 'broker_http_
     'session_file_not_private', 'credentials_file_invalid', 'credentials_file_permissions_not_private'}
 STOP_ERRORS = LOGIN_ERRORS | {'disk_reserve_reached', 'conservative_daily_request_budget_reached', 'session_rate_state_invalid'}
 LOGIN_EXIT, RUNNING_EXIT = 3, 4
-# The entry window in docs/etf-momentum-algo-execution-spec.md: until 10:00 on a normal day.
-ETF_ENTRY_MINUTES = 45
+# ETF entries keep trying from 9:15 to the 15:30 close (docs/etf-momentum-algo-execution-spec.md).
+ETF_ENTRY_MINUTES = 375
 # https://www.nseindia.com/static/products-services/closing-auction-session
 AUCTION_START, AUCTION_TIME = pd.Timestamp('2026-08-03', tz=TZ), pd.Timedelta(hours=15, minutes=15)
 
@@ -400,6 +400,8 @@ def session():
             runtime = TradingRuntime(ledger, engine, wanted, margins, allow_missing_price_bands=True,
                 etf_entry_minutes=ETF_ENTRY_MINUTES, mark_age_seconds=60)
             broker = QuotedPaperBroker(runtime)
+            for pick in runtime.reopen_etf_entries(started):
+                log('entry_reopened', started, signal_id=pick['signal_id'], strategy='etf', symbol=pick['symbol'])
             scanner = ScannerProcess(make_scanner, (config, [str(d.date()) for d in calendar.sessions], calendar.source, CACHE,
                 [s for s in stocks if s in wanted]))
             for updates in saved:

@@ -53,7 +53,6 @@ class TradingRuntime:
         # Paper only: keep each ETF entry working after the open, as one order for its full target.
         self.etf_entry_window = None if etf_entry_minutes is None else pd.Timedelta(minutes=etf_entry_minutes)
         self.mark_age_seconds = mark_age_seconds
-        self.first_mids = {}
         self.errors = []
         self.risk_guard = risk_guard
         # Paper only: without broker circuit limits, orders must stay inside the bid/ask.
@@ -64,6 +63,18 @@ class TradingRuntime:
     def entry_deadline(self, signal):
         window = self.etf_entry_window if signal['strategy']=='etf' else None
         return stamp(signal['executable_at'])+(window or pd.Timedelta(seconds=30))
+
+    def reopen_etf_entries(self, now):
+        """Put back picks an earlier, shorter entry window dropped while today's is still open."""
+        if self.etf_entry_window is None:
+            return []
+        held = {p['symbol'] for p in self.ledger.positions()}
+        output = [s for s in self.pending_signals() if s['strategy']=='etf' and s['side']=='BUY'
+            and s['state']=='EXPIRED_NO_POSTPONED_ENTRY' and stamp(now)<=self.entry_deadline(s)
+            and s['symbol'] not in held and self.ledger._get('rt_orders',s['signal_id']) is None]
+        for signal in output:
+            self._state(signal['signal_id'],'WAITING')
+        return output
 
     def queue(self, signal):
         payload = json.dumps(signal,sort_keys=True,allow_nan=False)
@@ -181,10 +192,8 @@ class TradingRuntime:
         worked = signal['side']=='BUY' and signal['strategy']=='etf' and self.etf_entry_window is not None
         buy_price = quote.ask
         if worked:
-            first = self.first_mids.get(signal['signal_id'],mid)
             buy_price = float(entry_ceiling(Quote(quote.bid,quote.ask,quote.validate(allow_missing_price_bands=self.allow_missing_price_bands),
-                quote.ask_quantity,quote.cumulative_volume),first,signal['signal_close'],spec['tick_inr']))
-            self.first_mids[signal['signal_id']] = first
+                quote.ask_quantity,quote.cumulative_volume),signal['signal_close'],spec['tick_inr']))
             if quote.band_high is not None:
                 buy_price = min(buy_price,quote.band_high)
         margin_fraction, product = 1., position['product'] if position else 'MTF'

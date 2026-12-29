@@ -25,9 +25,10 @@ class QuotedPaperBroker:
             annual_rate=self.ledger.config['annual_interest_before_gst'],
             financing_gst=self.ledger.config['financing_gst'])
         window=getattr(runtime,'etf_entry_window',None)
-        older=dict(policy)
+        # Earlier models this one may replace: one 30-second order, then a window until 10:00.
+        older=[dict(policy),dict(policy,version=2,etf_entry_minutes=45.)]
         if window is not None:
-            policy.update(version=2,etf_entry_minutes=window.total_seconds()/60)
+            policy.update(version=3,etf_entry_minutes=window.total_seconds()/60)
         self.ledger.db.execute('CREATE TABLE IF NOT EXISTS paper_model (id TEXT PRIMARY KEY,payload TEXT NOT NULL)')
         self.ledger.db.execute('CREATE TABLE IF NOT EXISTS paper_book_use (id TEXT PRIMARY KEY,quantity INTEGER NOT NULL)')
         self.ledger.db.execute('CREATE TABLE IF NOT EXISTS paper_fee_use (id TEXT PRIMARY KEY,amount TEXT NOT NULL)')
@@ -35,9 +36,8 @@ class QuotedPaperBroker:
         with self.ledger.db:
             self.ledger.db.execute('BEGIN IMMEDIATE')
             previous=self.ledger._get('paper_model','policy')
-            if previous==older and policy!=older:
-                # The one reviewed change: ETF entries work through the opening window.
-                self.ledger._event('PAPER_MODEL_CHANGED',previous=older,current=policy)
+            if window is not None and previous in older:
+                self.ledger._event('PAPER_MODEL_CHANGED',previous=previous,current=policy)
                 previous=policy
             if previous is not None and previous!=policy:
                 raise ValueError('Paper model changed; explicit journal migration required')
@@ -163,7 +163,8 @@ class QuotedPaperBroker:
             price=decimal(quote.ask if order['side']=='BUY' else quote.bid)
             if order['side']=='BUY' and price>decimal(order['limit_price']) or order['side']=='SELL' and price<decimal(order['limit_price']):
                 continue
-            if (quote.ask-quote.bid)/((quote.ask+quote.bid)/2)>.003:
+            worked=order['strategy']=='etf' and order['side']=='BUY' and self.runtime.etf_entry_window is not None
+            if (quote.ask-quote.bid)/((quote.ask+quote.bid)/2)>(.0025 if worked else .003):
                 continue
             lot=self.runtime.instruments[quote.symbol]['lot_size']
             key=f'{revision}:{order["side"]}'
@@ -188,7 +189,7 @@ class QuotedPaperBroker:
                 risk_cap=(balance['nav']-fee)*decimal(self.ledger.config['swing_aggregate_stop_risk_fraction_nav'])
                 if (balance['cash']-contribution<balance['reserve']-released
                         or order['strategy']=='swing' and balance['planned_swing_risk']>risk_cap):
-                    if order['strategy']=='etf' and self.runtime.etf_entry_window is not None:
+                    if worked:
                         continue  # Too small a part to cover its fixed fees; keep working the order.
                     self.ledger.halt_entries('paper_modeled_fill_cost_exceeds_reserved_cash_or_risk')
                     self.ledger.set_order_state(order['intent_id'],'CANCELLED',confirmed_filled=order['filled'])

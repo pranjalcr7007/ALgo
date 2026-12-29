@@ -420,13 +420,7 @@ class PaperSession:
         for fill in result['fills']:
             order = orders[fill['intent_id']]
             self.log('fill', book.observed_at, **fill, **{k: order[k] for k in ('strategy', 'symbol', 'side', 'reason', 'position_id')})
-        for before in self.active:
-            if before['side'] != 'BUY' or before['strategy'] != 'etf':
-                continue
-            order = self.ledger._get('rt_orders', before['intent_id'])
-            if order['state'] == 'CANCELLED':
-                self.log('entry_unfinished', book.observed_at, intent_id=order['intent_id'], strategy='etf',
-                    symbol=order['symbol'], filled=order['filled'], quantity=order['quantity'])
+        self._unfinished(book.observed_at)
         self._refresh()
 
     def on_clock(self, now):
@@ -510,8 +504,25 @@ class PaperSession:
             if signal:
                 self.queue(signal, now)
 
+    def _unfinished(self, now):
+        for before in self.active:
+            if before['side'] != 'BUY' or before['strategy'] != 'etf':
+                continue
+            order = self.ledger._get('rt_orders', before['intent_id'])
+            if order['state'] == 'CANCELLED':
+                self.log('entry_unfinished', now, intent_id=order['intent_id'], strategy='etf',
+                    symbol=order['symbol'], filled=order['filled'], quantity=order['quantity'])
+
     def _expire(self, now):
         expired = False
+        for order in self.active:
+            # At the close no further quote may arrive to end the order and free its cash.
+            if (order['side'] == 'BUY' and order['strategy'] == 'etf' and order['state'] in {'PAPER_PENDING', 'PARTIAL'}
+                    and self.runtime.etf_entry_window is not None and self.broker._expired(order, now)):
+                self.ledger.set_order_state(order['intent_id'], 'CANCELLED', confirmed_filled=order['filled'])
+                expired = True
+        if expired:
+            self._unfinished(now)
         for signal in self.waiting:
             if signal['side'] != 'BUY' or now <= self.runtime.entry_deadline(signal):
                 continue

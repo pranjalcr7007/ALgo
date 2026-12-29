@@ -76,21 +76,21 @@ class Quote:
     cumulative_volume: int
 
 
-def entry_ceiling(quote, initial_mid, signal_close, tick):
-    """Highest price for an entry worked through the opening window; raises while the quote is unsuitable."""
-    values = (quote.bid, quote.ask, quote.age_seconds, initial_mid, signal_close, tick)
+def entry_ceiling(quote, signal_close, tick):
+    """Highest price for an entry worked through its buying day; raises while the quote is unsuitable."""
+    values = (quote.bid, quote.ask, quote.age_seconds, signal_close, tick)
     if not all(math.isfinite(v) for v in values) or not 0 <= quote.age_seconds <= 2:
         raise ValueError('Invalid/stale quote')
-    if not 0 < quote.bid <= quote.ask or min(initial_mid, signal_close, tick) <= 0:
+    if not 0 < quote.bid <= quote.ask or min(signal_close, tick) <= 0:
         raise ValueError('Invalid book or instrument')
     if (quote.ask-quote.bid)/((quote.ask+quote.bid)/2)*10000 > 25:
         raise ValueError('Gap between buy and sell prices above 0.25%')
     if quote.ask/signal_close-1 > .02:
         raise ValueError('Price more than 2% above the review close')
     d = lambda x: Decimal(str(x))
-    ceiling = (d(min(initial_mid*1.005, signal_close*1.02))/d(tick)).to_integral_value(rounding=ROUND_FLOOR)*d(tick)
+    ceiling = (d(signal_close)*d(1.02)/d(tick)).to_integral_value(rounding=ROUND_FLOOR)*d(tick)
     if d(quote.ask) > ceiling:
-        raise ValueError('Price more than 0.5% above the first usable quote')
+        raise ValueError('Price more than 2% above the review close')
     return ceiling
 
 

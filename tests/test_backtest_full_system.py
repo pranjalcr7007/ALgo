@@ -3,7 +3,7 @@ import json
 import pandas as pd
 
 from nifty_strategy.sr_backtest import SR_COLUMNS
-from scripts.backtest_full_system import CONFIG, DEFAULTS, OCTOBER, PAPER, RUNS, counted_days, prepare_symbol, signal_config, swing_streams, without_freak_opens
+from scripts.backtest_full_system import CONFIG, DEFAULTS, OCTOBER, PAPER, RUNS, counted_days, opens_from_minutes, prepare_symbol, signal_config, swing_streams, without_freak_opens
 from scripts.backtest_qa_stretch import production_parameters
 
 IST = 'Asia/Kolkata'
@@ -99,3 +99,15 @@ def test_freak_opens_are_held_near_the_closes_around_them():
     assert without_freak_opens(frame, .01).open.round(4).tolist() == [100., 98.01, 102.01, 100.5, 104.]
     crash = pd.DataFrame(dict(open=[100., 100.], high=[101., 130.], low=[99., 70.], close=[100., 98.]))
     assert without_freak_opens(crash, .01)[['low', 'high']].round(4).values.tolist() == [[99., 101.], [95.06, 103.]]
+
+
+def test_minute_prices_replace_odd_opens_on_the_daily_scale():
+    days = pd.to_datetime(['2024-01-01', '2024-01-02'])
+    daily = pd.DataFrame(dict(open=[86., 50.], high=[101., 51.], low=[86., 49.], close=[100., 50.]), index=days)
+    start = pd.Timestamp('2024-01-01 09:15', tz=IST).tz_convert('UTC')
+    # Twice the daily scale, one odd first print of a single share, and a later trade outside the opening window.
+    minutes = pd.DataFrame(dict(timestamp=[start, start+pd.Timedelta(minutes=5), start+pd.Timedelta(minutes=10), start+pd.Timedelta(minutes=300)],
+        open=1., high=[172., 198., 202., 200.], low=[172., 198., 202., 200.], close=[172., 198., 202., 200.], volume=[0, 100, 300, 900]))
+    out = opens_from_minutes(daily, minutes)
+    assert out.iloc[0].round(4).to_dict() == dict(open=100.5, high=101., low=99., close=100.)
+    assert out.iloc[1].to_dict() == daily.iloc[1].to_dict()

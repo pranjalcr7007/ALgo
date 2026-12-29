@@ -141,6 +141,30 @@ def swing_streams(cache, symbols, start, end, cfg, stretch_limit, names, levels=
 
 
 ODD_WICK = .03
+OPENING_MINUTES = 45
+
+
+def opens_from_minutes(frame, minutes, first=OPENING_MINUTES):
+    """Replace each daily open with the average traded price of the first minutes, where minute prices exist.
+
+    `minutes` has timestamp, open, high, low, close and volume. Its prices may be on another split scale, so each day is
+    scaled by the two sources' closes. Lows and highs come from the minutes' closes, which leaves out single odd prints.
+    Days without minute prices keep the row they came with."""
+    stamps = pd.DatetimeIndex(minutes.timestamp)
+    stamps = (stamps.tz_localize('UTC') if stamps.tz is None else stamps).tz_convert(IST)
+    m = minutes.assign(day=stamps.normalize().tz_localize(None), minute=stamps.hour*60+stamps.minute-555)
+    m = m[m.minute.between(0, 374) & m.volume.gt(0)].sort_values(['day', 'minute'])
+    early = m[m.minute.lt(first)]
+    value = (early[['high', 'low', 'close']].mean(axis=1)*early.volume).groupby(early.day).sum()
+    days = m.groupby('day').agg(low=('close', 'min'), high=('close', 'max'), close=('close', 'last'))
+    days['open'] = value/early.groupby('day').volume.sum()
+    days = days.dropna()
+    days = days[days.index.isin(frame.index)]
+    scale = frame.close.reindex(days.index)/days.close
+    out = frame.copy()
+    for column in ('open', 'low', 'high'):
+        out.loc[days.index, column] = days[column]*scale
+    return out
 
 
 def without_freak_opens(frame, margin):
@@ -168,6 +192,8 @@ def run_one(job):
     frames = {s: f for s, f in frames.items() if s not in o['without_etfs']}
     if o['etf_open_margin'] is not None:
         frames = {s: without_freak_opens(f, o['etf_open_margin']) for s, f in frames.items()}
+    if o['etf_minute_opens']:
+        frames = {s: opens_from_minutes(f, pd.read_parquet(args.etf_minutes/f'{s}.parquet')) for s, f in frames.items()}
     quality = pd.read_csv(args.out/'stock-quality.csv')
     symbols = list(quality.loc[quality.status.eq('accepted') & quality.signals.gt(0), 'symbol'])
     # Same-minute signals are taken in name order. A seed replaces that order with a random one.
@@ -247,7 +273,7 @@ def run_one(job):
 
 DEFAULTS = dict(levels='levels', swing=True, etf=True, margin=True, seed=None, sizing='production_planned_stop', eligible_only=True,
                 uniform=False, review='weekly', etf_order=None, etf_entry_slippage=None, etf_stop_check='monthly',
-                etf_live_stop=None, etf_live_trail=None, etf_entry_sma=None, etf_open_margin=None, without_etfs=(),
+                etf_live_stop=None, etf_live_trail=None, etf_entry_sma=None, etf_open_margin=None, etf_minute_opens=False, without_etfs=(),
                 forced_sale_level=1.)    # 1 sells when initial margin runs short; 0 never does, as in paper trading today
 RUNS = dict(full={}, etf_only=dict(swing=False), swing_only=dict(etf=False), full_no_margin=dict(margin=False),
     etf_only_no_margin=dict(swing=False, margin=False), full_5lakh=dict(capital=500000.),
@@ -286,13 +312,15 @@ ENTRY = {f'entry_{rule}_{cost}_{order}': {**DAILY, 'etf_entry_sma': sma, 'etf_en
 CLEAN = {**{name.replace('stop', 'cleanstop', 1): {**o, 'etf_open_margin': .01} for name, o in STOPS.items()},
     **{name.replace('entry', 'clean', 1): {**o, 'etf_open_margin': .01} for name, o in ENTRY.items()},
     **{name.replace('stop_monthly', 'clean_now', 1): {**o, 'etf_open_margin': .01} for name, o in STOPS.items() if name.startswith('stop_monthly')}}
+# The same with real minute prices for ETF fills (`--etf-minutes`); days without them keep the corrected daily opens.
+MINUTE = {name.replace('clean', 'minute', 1): {**o, 'etf_minute_opens': True} for name, o in CLEAN.items()}
 COLUMNS = ['final_equity', 'total_return', 'cagr', 'max_drawdown_daily', 'worst_day', 'margin_liquidations', 'interest_paid',
            'total_transaction_fees', 'swing_pnl', 'etf_pnl', 'swing_trades', 'etf_trades', 'swing_win_rate', 'etf_cash_only_since']
 
 
 def run(args):
     jobs = {**RUNS, **{f'{name}_order{seed}': {**RUNS[name], 'seed': seed} for seed in range(args.seeds) for name in ('full', 'full_paper')}}
-    jobs = {k: v for k, v in {**jobs, **OCTOBER, **PAPER, **STOPS, **ENTRY, **CLEAN}.items() if (k in args.only if args.only else k in jobs)}
+    jobs = {k: v for k, v in {**jobs, **OCTOBER, **PAPER, **STOPS, **ENTRY, **CLEAN, **MINUTE}.items() if (k in args.only if args.only else k in jobs)}
     rows = []
     with get_context('fork').Pool(args.workers) as pool:
         for label, summary in pool.imap_unordered(run_one, [(k, args, v) for k, v in jobs.items()], chunksize=1):
@@ -312,6 +340,7 @@ def main():
     parser.add_argument('step', choices=['prepare', 'run'])
     parser.add_argument('--data', type=Path, default=Path('data/canonical-indianmarkets'))
     parser.add_argument('--etf-prices', type=Path, default=Path('data/nse_bhavcopy/all.parquet'))
+    parser.add_argument('--etf-minutes', type=Path, help='run: folder of one-minute parquet files, one per ETF')
     parser.add_argument('--index', type=Path, help='daily parquet of the Nifty 500 with a close column')
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--start', default='2023-05-02')

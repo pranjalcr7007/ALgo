@@ -1,0 +1,112 @@
+[
+ {
+  "id": "now",
+  "label": "CURRENT STRATEGY, as paper trading runs it now, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/paper_now",
+  "notice": "The final production strategy as paper trading runs it since 29 December 2026. The quarterly results check (veto) is on. It assumes every ETF buy fills at 0.1% above the opening price. At 0.5% above, the result is far lower: see the BAD FILLS run. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales.",
+  "preselect": true
+ },
+ {
+  "id": "now-dear",
+  "label": "CURRENT STRATEGY, BAD FILLS: ETF buys at 0.5% above the open, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/paper_now_dearest_buys",
+  "notice": "The current strategy, but every ETF buy costs 0.5% above the opening price, close to the most paper trading may pay above its first quote. Same signals, same rules. The quarterly results check (veto) is on. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales.",
+  "preselect": true
+ },
+ {
+  "id": "now-forced",
+  "label": "Current strategy with forced sales when margin runs short, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/paper_now_forced_sales",
+  "notice": "The current strategy, but holdings are sold as soon as margin runs short. The quarterly results check (veto) is on."
+ },
+ {
+  "id": "now-etf",
+  "label": "Current strategy, ETFs alone (no swing trades), Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/paper_now_etf_only",
+  "notice": "Only the ETF part of the current strategy. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "now-no-cash-rule",
+  "label": "Current strategy without the Rs 20 lakh cash-only rule, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/paper_now_no_cash_rule",
+  "notice": "New ETF buys keep using margin above Rs 20 lakh. The quarterly results check (veto) is on. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "now-all-etfs",
+  "label": "Current strategy with MOM100 and MOM50, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/paper_now_all_etfs",
+  "notice": "Adds the two ETFs that paper trading has no prices for. The quarterly results check (veto) is on. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "now-order0",
+  "label": "Current strategy, random buying order 1 of 12, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/paper_now_order0",
+  "notice": "Same-minute signals and each week's ETF buys are taken in a random order, to show how much is luck. The quarterly results check (veto) is on. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "now-order1",
+  "label": "Current strategy, random buying order 2 of 12, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/paper_now_order1",
+  "notice": "Same-minute signals and each week's ETF buys are taken in a random order, to show how much is luck. The quarterly results check (veto) is on. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "now-order2",
+  "label": "Current strategy, random buying order 3 of 12, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/paper_now_order2",
+  "notice": "Same-minute signals and each week's ETF buys are taken in a random order, to show how much is luck. The quarterly results check (veto) is on. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "now-order3",
+  "label": "Current strategy, random buying order 4 of 12, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/paper_now_order3",
+  "notice": "Same-minute signals and each week's ETF buys are taken in a random order, to show how much is luck. The quarterly results check (veto) is on. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "now-order4",
+  "label": "Current strategy, random buying order 5 of 12, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/paper_now_order4",
+  "notice": "Same-minute signals and each week's ETF buys are taken in a random order, to show how much is luck. The quarterly results check (veto) is on. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "now-order5",
+  "label": "Current strategy, random buying order 6 of 12, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/paper_now_order5",
+  "notice": "Same-minute signals and each week's ETF buys are taken in a random order, to show how much is luck. The quarterly results check (veto) is on. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "now-order6",
+  "label": "Current strategy, random buying order 7 of 12, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/paper_now_order6",
+  "notice": "Same-minute signals and each week's ETF buys are taken in a random order, to show how much is luck. The quarterly results check (veto) is on. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "now-order7",
+  "label": "Current strategy, random buying order 8 of 12, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/paper_now_order7",
+  "notice": "Same-minute signals and each week's ETF buys are taken in a random order, to show how much is luck. The quarterly results check (veto) is on. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "now-order8",
+  "label": "Current strategy, random buying order 9 of 12, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/paper_now_order8",
+  "notice": "Same-minute signals and each week's ETF buys are taken in a random order, to show how much is luck. The quarterly results check (veto) is on. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "now-order9",
+  "label": "Current strategy, random buying order 10 of 12, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/paper_now_order9",
+  "notice": "Same-minute signals and each week's ETF buys are taken in a random order, to show how much is luck. The quarterly results check (veto) is on. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "now-order10",
+  "label": "Current strategy, random buying order 11 of 12, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/paper_now_order10",
+  "notice": "Same-minute signals and each week's ETF buys are taken in a random order, to show how much is luck. The quarterly results check (veto) is on. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "now-order11",
+  "label": "Current strategy, random buying order 12 of 12, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/paper_now_order11",
+  "notice": "Same-minute signals and each week's ETF buys are taken in a random order, to show how much is luck. The quarterly results check (veto) is on. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ }
+]

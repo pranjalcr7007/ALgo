@@ -8,6 +8,9 @@ amount risked on one trade.) Before costs it made +0.09R, which is not clearly d
 zero. The stop is typically only 0.23% away, about $10, so one round trip of fees and slippage
 costs about 0.67R. At that cost, a 1:2 trade must win about 56% of the time to break even.
 
+Follow-up with slower candles, wider stops, two more videos and position sizing:
+[gold-sweep-improvements.md](gold-sweep-improvements.md).
+
 ## Rule tested
 
 From the screenshot and transcript: a 5-minute candle trades beyond yesterday's high or low and
@@ -53,7 +56,7 @@ Average R per trade. "Before costs" shows whether the idea predicts anything.
 |---|---|---:|---:|---:|---:|---:|
 | XAUT 2026 | Plain | 229 | 36% | +0.09 | **-0.58** | -0.35 |
 | XAUT 2026 | ATR 70% + trend + round-number stop | 48 | 42% | +0.25 | **-0.06** | +0.05 |
-| XAUT 2026, IST day | Plain | 210 | 40% | +0.20 | **-0.46** | -0.23 |
+| XAUT 2026, IST day | Plain | 206 | 40% | +0.19 | **-0.47** | -0.24 |
 | XAUT 2026, IST day | All three | 49 | 47% | +0.41 | **+0.07** | +0.19 |
 | XAU perpetual 2026 | Plain | 236 | 33% | -0.02 | **-0.70** | -0.46 |
 | XAU perpetual 2026 | All three | 71 | 34% | +0.01 | **-0.33** | -0.20 |

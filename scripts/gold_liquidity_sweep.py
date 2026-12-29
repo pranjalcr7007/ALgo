@@ -39,17 +39,21 @@ class Rules:
     pullback: float = 0.0  # limit order this share of the way back to the stop
     every_sweep: bool = False  # otherwise first sweep per side per day
     day_exit: bool = False
+    min_stop: float = 0.0  # widen any stop closer than this share of price
     weekdays: bool = False
     side: int = 0
 
 
-def to_5m(m: pd.DataFrame) -> pd.DataFrame:
-    return m.resample("5min").agg({"o": "first", "h": "max", "l": "min", "c": "last"}).dropna()
+def resample(m: pd.DataFrame, tf: str = "5min") -> pd.DataFrame:
+    return m.resample(tf).agg({"o": "first", "h": "max", "l": "min", "c": "last", "v": "sum"}).dropna()
 
 
-def features(minute: pd.DataFrame, day_offset: str = "0h") -> dict:
-    """Everything a rule may use at the close of each 5-minute bar, from past data only."""
-    bars = to_5m(minute)
+def features(minute: pd.DataFrame, day_offset: str = "0h", tf: str = "5min", weekly: bool = False) -> dict:
+    """Everything a rule may use at the close of each signal bar, from past data only.
+
+    `weekly` uses last week's high and low as the levels instead of yesterday's.
+    """
+    bars = resample(minute)
     day = (bars.index + pd.Timedelta(day_offset)).floor("D")
     g = bars.groupby(day)
     daily = g.agg(o=("o", "first"), h=("h", "max"), l=("l", "min"), c=("c", "last"), n=("c", "size"))
@@ -61,18 +65,30 @@ def features(minute: pd.DataFrame, day_offset: str = "0h") -> dict:
     prior = pd.DataFrame(
         {"pdh": daily.h, "pdl": daily.l, "atr": atr, "up": np.sign(daily.c - ema)}
     ).shift()
+    if weekly:
+        monday = daily.index - pd.to_timedelta(daily.index.dayofweek, unit="D")
+        week = daily.groupby(monday).agg(pdh=("h", "max"), pdl=("l", "min")).shift()
+        prior[["pdh", "pdl"]] = week.reindex(monday).values
+    if tf != "5min":
+        bars = resample(minute, tf)
+        day = (bars.index + pd.Timedelta(day_offset)).floor("D")
+    period = day - pd.to_timedelta(day.dayofweek, unit="D") if weekly else day
     prior = prior.reindex(day)
-    # 50 hours of 5-minute closes
-    hourly = np.sign(bars.c - bars.c.ewm(span=600, min_periods=600, adjust=False).mean())
-    end = bars.index + pd.Timedelta("5min")
+    span = int(pd.Timedelta("50h") / pd.Timedelta(tf))
+    hourly = np.sign(bars.c - bars.c.ewm(span=span, min_periods=span, adjust=False).mean())
+    end = bars.index + pd.Timedelta(tf)
     mday = (minute.index + pd.Timedelta(day_offset)).floor("D")
     return {
-        # first minute after each 5-minute bar, and the 5-minute bar holding each minute
+        # first minute after each signal bar, and the signal bar holding each minute
         "after": minute.index.searchsorted(end), "bar": bars.index.searchsorted(minute.index, "right") - 1,
         "mo": minute.o.values, "mh": minute.h.values, "ml": minute.l.values, "mc": minute.c.values,
         "mday": pd.factorize(mday)[0].astype(np.int64), "mindex": minute.index,
         "h": bars.h.values, "l": bars.l.values, "c": bars.c.values,
         "day": pd.factorize(day)[0].astype(np.int64),
+        # a level's id per side: a new id is a new level, with its own first sweep
+        "perh": pd.factorize(period)[0].astype(np.int64), "perl": pd.factorize(period)[0].astype(np.int64),
+        # optional fixed target prices for sells and buys
+        "th": np.full(len(bars), np.nan), "tl": np.full(len(bars), np.nan), "bindex": bars.index,
         "wd": np.asarray(day.dayofweek, dtype=np.int64),
         "pdh": prior.pdh.values, "pdl": prior.pdl.values, "atr": prior.atr.values,
         "daily": prior.up.fillna(0).values, "hourly": hourly.fillna(0).values,
@@ -80,8 +96,9 @@ def features(minute: pd.DataFrame, day_offset: str = "0h") -> dict:
 
 
 @nb.njit(cache=True)
-def _run(after, bar, mo, mh, ml, mc, mday, h, l, c, day, wd, pdh, pdl, atr, trend, use_trend, today, rr, buf, day_stop,
-         atr_min, round_stop, stop_scale, pullback, every, day_exit, weekdays, side_only):
+def _run(after, bar, mo, mh, ml, mc, mday, h, l, c, day, perh, perl, th, tl, wd, pdh, pdl, atr, trend, use_trend, today, rr, buf, day_stop,
+         atr_min, round_stop, stop_scale, pullback, every, day_exit, weekdays, side_only,
+         min_stop):
     n, nm = len(h), len(mo)
     out = []
     missed = 0
@@ -95,9 +112,11 @@ def _run(after, bar, mo, mh, ml, mc, mday, h, l, c, day, wd, pdh, pdl, atr, tren
     for i in range(n - 1):
         if i == 0 or day[i] != day[i - 1]:
             dh, dl, dstart = h[i], l[i], i
-            active[:] = False
-            done[:] = False
             old_h = old_l = np.nan
+        if i == 0 or perh[i] != perh[i - 1]:
+            active[0] = done[0] = False
+        if i == 0 or perl[i] != perl[i - 1]:
+            active[1] = done[1] = False
         dh, dl = max(dh, h[i]), min(dl, l[i])
         if today:
             j = i - 12
@@ -171,8 +190,16 @@ def _run(after, bar, mo, mh, ml, mc, mday, h, l, c, day, wd, pdh, pdl, atr, tren
             risk = (entry - stop) * d
             if risk <= 0:
                 continue
-            done[s] = True
+            if risk < min_stop * entry:
+                risk = min_stop * entry
+                stop = entry - d * risk
             tgt = entry + d * rr * risk
+            fixed = th[i] if s == 0 else tl[i]
+            if not np.isnan(fixed):
+                tgt = fixed
+                if (tgt - entry) * d < risk:
+                    continue  # not worth less than 1:1
+            done[s] = True
             res, xp, why = -1, 0.0, 0
             for k in range(e, nm):
                 if k > e and (mo[k] - stop) * d <= 0:
@@ -189,7 +216,8 @@ def _run(after, bar, mo, mh, ml, mc, mday, h, l, c, day, wd, pdh, pdl, atr, tren
                     res, xp, why = k, mc[k], 2
                     break
             if res < 0:
-                continue  # still open at the end of the data
+                busy = n  # still open at the end of the data: left out, and nothing follows it
+                continue
             busy = bar[res]
             out.append((float(e), float(res), float(d), entry, risk, xp, float(why)))
     return out, missed
@@ -202,9 +230,9 @@ def run(f: dict, r: Rules) -> pd.DataFrame:
     trend = f[r.trend] if r.trend else f["daily"]
     out, missed = _run(
         f["after"], f["bar"], f["mo"], f["mh"], f["ml"], f["mc"], f["mday"],
-        f["h"], f["l"], f["c"], f["day"], f["wd"], f["pdh"], f["pdl"], f["atr"], trend,
+        f["h"], f["l"], f["c"], f["day"], f["perh"], f["perl"], f["th"], f["tl"], f["wd"], f["pdh"], f["pdl"], f["atr"], trend,
         bool(r.trend), r.level == "today", r.rr, r.buffer, r.day_stop, r.atr_min, r.round_stop,
-        r.stop_scale, r.pullback, r.every_sweep, r.day_exit, r.weekdays, r.side)
+        r.stop_scale, r.pullback, r.every_sweep, r.day_exit, r.weekdays, r.side, r.min_stop)
     t = pd.DataFrame(out, columns=COLS).astype({"e": int, "x": int})
     t["time"], t["end"] = f["mindex"][t.e], f["mindex"][t.x]
     t.attrs["missed"] = missed
@@ -284,14 +312,14 @@ def load_binance(folder: Path) -> pd.DataFrame:
     x = pd.concat(parts)
     ms = x[0].where(x[0] < 1e14, x[0] / 1000).astype("int64")  # microseconds since 2025 on spot
     x.index = pd.DatetimeIndex(pd.to_datetime(ms.values, unit="ms"))
-    x = x[[1, 2, 3, 4]].set_axis(list("ohlc"), axis=1)
+    x = x[[1, 2, 3, 4, 5]].set_axis(list("ohlcv"), axis=1)
     return x[~x.index.duplicated()].sort_index()
 
 
 def load_kaggle(path: Path) -> pd.DataFrame:
     x = pd.read_csv(path, sep=";", compression=None)
     x.index = pd.DatetimeIndex(pd.to_datetime(x.pop("Date"), format="mixed"))
-    x = x.iloc[:, :4].set_axis(list("ohlc"), axis=1).astype(float)
+    x = x.iloc[:, :5].set_axis(list("ohlcv"), axis=1).astype(float)
     x = x[~x.index.duplicated()].sort_index()
     return trim_bad_wicks(x)
 

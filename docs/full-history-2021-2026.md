@@ -1,5 +1,9 @@
 # The system on every date we have, after all charges
 
+> **Correction, 29 December 2026:** the ETF results below are inflated. NSE's daily files have odd ETF opening prints that no real order could
+> fill at (NIFTYBEES at 132.00 on 20 April 2021 between closes of 154.09 and 153.29). With opens held within 1% of the nearby closes, ETFs alone
+> under the current rules make about +165% at 0.1% buying cost and -42% at 0.5%, instead of +1,834% and +456%. Corrected runs are pending.
+
 Run 28 December 2026 on `data/canonical-2021-2026-v2` (PR 2). Swing stocks and ETFs share one account from 1 April 2021 to
 28 December 2026. January to March 2021 only warms up the indicators. All figures are after brokerage, STT, stamp duty, exchange, DP and
 pledge charges, GST, slippage and margin interest. Income tax is not included.

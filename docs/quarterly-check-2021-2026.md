@@ -1,5 +1,9 @@
 # The full history with the quarterly results check on
 
+> **Correction, 29 December 2026:** the ETF results below are inflated. NSE's daily files have odd ETF opening prints that no real order could
+> fill at (NIFTYBEES at 132.00 on 20 April 2021 between closes of 154.09 and 153.29). With opens held within 1% of the nearby closes, ETFs alone
+> under the current rules make about +165% at 0.1% buying cost and -42% at 0.5%, instead of +1,834% and +456%. Corrected runs are pending.
+
 Run 29 December 2026, 1 April 2021 to 28 December 2026, after charges and interest, on `canonical-2021-2026-v3` (gap-filled prices).
 The check uses company results from NSE filings, each from its real publication time. It is part of the strategy's rules, but the file was
 lost, so `full-history-2021-2026.md` and paper trading ran without it. It blocks a stock unless quarterly sales and profit grew from a

@@ -15,7 +15,7 @@ There are two separate systems:
 - **Signal engine:** determines the monthly target list and required full exits from finalized daily data.
 - **Execution engine:** attempts those decisions using real quotes, available funds and confirmed fills. It can leave cash or residual holdings when execution fails; it cannot pretend a requested order filled.
 
-Monthly risk checks are intentionally retained. This is not a continuously protected portfolio. A 15% monthly stop condition is not a guarantee that losses stay below 15% between checks or during gaps. A daily-stop variant must have a separate version and backtest.
+Monthly risk checks are intentionally retained. This is not a continuously protected portfolio. A 15% monthly stop condition is not a guarantee that losses stay below 15% between checks or during gaps. A daily-stop variant must have a separate version and backtest. The owner chose the daily check on 29 December 2026 after a backtest (`docs/current-strategy-2021-2026.md` in PR 1): paper trading applies both stops at every close, with a daily-observed peak. Where this document says monthly for stops or the peak, read daily.
 
 ## 2. Immutable economic parameters
 

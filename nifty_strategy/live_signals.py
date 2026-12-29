@@ -61,12 +61,17 @@ def decision(strategy, symbol, side, reason, available_at, calendar, **details):
 
 
 class LiveSignalEngine:
-    def __init__(self, production_config, signal_config, calendar, quarters=None, *, etf_universe=None, price_scale_starts=None):
+    def __init__(self, production_config, signal_config, calendar, quarters=None, *, etf_universe=None, price_scale_starts=None,
+                 etf_stop_review=None):
         self.production = production_config
         self.config = load_config(signal_config)
         self.settings = SRSettings()
         self.calendar, self.quarters = calendar, quarters
         self.price_scale_starts = price_scale_starts or {}
+        # Closes at which the 15% stop and 20% trailing stop are checked.
+        self.etf_stop_review = etf_stop_review or production_config.get('etf_percentage_stop_review','monthly')
+        if self.etf_stop_review not in ('monthly','daily'):
+            raise ValueError('Invalid ETF stop review')
         self.last_checks = {}
         self.features = SessionFeatureCache(calendar)
         self.etf_universe = tuple(etf_universe) if etf_universe is not None else tuple(
@@ -177,7 +182,7 @@ class LiveSignalEngine:
                 if not allow_partial:raise
                 self.etf_data_omissions.append(dict(category='etfs',symbol=symbol,reason=str(exc)))
         weeks = set(review_dates(days,self.production['etf_review_frequency']))
-        months = set(review_dates(days,'monthly'))
+        stop_days = set(days) if self.etf_stop_review=='daily' else set(review_dates(days,'monthly'))
         output, targets = [], []
         rankable=set()
         if day in weeks:
@@ -210,10 +215,14 @@ class LiveSignalEngine:
             reason = f'daily_momentum_sma{self.production["etf_exit_sma"]}' if bool(flags.loc[day]) else None
             peak = float(p['peak'])
             rotation_known=not allow_partial or symbol in rankable
-            if day in months:
-                peak,monthly_reason,_ = exit_reason(float(p['average_price']),peak,float(frame.close.loc[day]),
+            if day in stop_days:
+                if self.etf_stop_review=='daily' and p.get('entry_at'):
+                    # Closes on days the computer was off still count towards the peak.
+                    since = stamp(p['entry_at']).tz_localize(None).normalize()
+                    peak = max([peak,*frame.close.loc[since:].astype(float)])
+                peak,stop_reason,_ = exit_reason(float(p['average_price']),peak,float(frame.close.loc[day]),
                     symbol in target_names if day in weeks and rotation_known else True)
-                reason = reason or monthly_reason
+                reason = reason or stop_reason
             elif day in weeks and rotation_known and symbol not in target_names:
                 reason = reason or 'Rotation'
             if reason:

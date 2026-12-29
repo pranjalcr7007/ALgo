@@ -47,6 +47,8 @@ STOP_ERRORS = LOGIN_ERRORS | {'disk_reserve_reached', 'conservative_daily_reques
 LOGIN_EXIT, RUNNING_EXIT = 3, 4
 # ETF entries keep trying from 9:15 to the 15:30 close (docs/etf-momentum-algo-execution-spec.md).
 ETF_ENTRY_MINUTES = 375
+# The owner's choice since 29 December 2026. Set here because the paper account is tied to the config file's contents.
+ETF_STOP_REVIEW = 'daily'
 # https://www.nseindia.com/static/products-services/closing-auction-session
 AUCTION_START, AUCTION_TIME = pd.Timestamp('2026-08-03', tz=TZ), pd.Timedelta(hours=15, minutes=15)
 
@@ -394,7 +396,7 @@ def session():
             log = SessionLog(PAPER/'logs'/(day+'.jsonl'))
             ledger = ExecutionLedger(JOURNAL, config)
             ledger.reconcile_paper()
-            engine = LiveSignalEngine(config, ROOT/config['signal_config'], calendar)
+            engine = LiveSignalEngine(config, ROOT/config['signal_config'], calendar, etf_stop_review=ETF_STOP_REVIEW)
             estimator = ReadOnlyMarginEstimator(client, wanted)
             margins = PaperMargins(lambda symbol, price: estimator(symbol, 'MTF', 10, price, None)['required_margin']/(10*price))
             runtime = TradingRuntime(ledger, engine, wanted, margins, allow_missing_price_bands=True,

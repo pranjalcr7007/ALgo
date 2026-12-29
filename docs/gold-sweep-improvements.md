@@ -42,12 +42,12 @@ The winner of each setup, average R per trade after costs:
 
 - **Wider stops help the most**, because the same fees become a smaller part of the risk. For the
   trend-side sweep on 2005-14, the average loss shrank from about -0.79R with the plain stop to about
-  -0.07R with a 1% stop. It approaches break-even without giving a real profit.
+  -0.08R with a 1% stop. It approaches break-even without giving a real profit.
 - **The trend-side sweep is the only idea that held up at all.** Before costs it made +0.19R and +0.33R
   in the two long periods. After costs, +0.13R in 2015-26 is still within luck (t = 0.9), and it lost
   on XAUT in 2026.
 - **The value area setup lost in all 54 versions on both long periods.** The video says it wins more
-  than 60-65% of the time. At 1:2 it won 34-37% on the long history and 23-31% on the 2026 perpetuals.
+  than 60-65% of the time. At 1:2 it won 34-37% on the long history and 23-34% on the 2026 perpetuals.
 
 ### Volume used for the value area
 

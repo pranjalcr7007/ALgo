@@ -18,7 +18,7 @@ from scripts.backtest_full_system import DAILY, LEVERAGE, intraday_reviews
 
 IST = 'Asia/Kolkata'
 TUNE, CHECK, ALL = ('2022-01-03', '2024-06-28'), ('2024-07-01', '2026-11-13'), ('2022-01-03', '2026-11-13')
-SMA_PERIODS = (20, 30, 40, 60, 100)
+SMA_PERIODS = (20, 30, 40, 60, 80, 100, 120, 150, 200)
 COSTS, ORDERS = (.001, .005), ('rank', 0, 1, 2)
 DATA = {}
 

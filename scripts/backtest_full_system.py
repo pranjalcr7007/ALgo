@@ -28,6 +28,7 @@ from nifty_strategy.rupeezy_costs import RupeezyCosts
 from nifty_strategy.etf_rotation import momentum_exit_flags, rank_at
 from nifty_strategy.shared_etf import SharedETF, review_dates
 from nifty_strategy.sr_backtest import SR_COLUMNS, ExitPolicy, simulate_sr
+from nifty_strategy.tweaked_etf import TweakedETF, review_features
 from nifty_strategy.strategy import signals, validate_minutes
 from nifty_strategy.support_resistance import SRSettings, add_hourly_features, build_level_book
 from scripts.backtest_etf_only import hold, load as load_etfs, scores_for
@@ -247,12 +248,12 @@ def run_one(job):
     frames = {s: f for s, f in frames.items() if s not in o['without_etfs']}
     if o['etf_open_margin'] is not None:
         frames = {s: without_freak_opens(f, o['etf_open_margin']) for s, f in frames.items()}
-    reviews = None
+    reviews, past, kind, extra = None, {}, SharedETF, {}
     if o['etf_minute_opens']:
         minutes = {s: pd.read_parquet(args.etf_minutes/f'{s}.parquet') for s in frames}
         if o['etf_review_minute'] is not None:
             during = {s: prices_during_day(f, minutes[s], o['etf_review_minute']) for s, f in frames.items()}
-            reviews = intraday_reviews(frames, sessions, start.tz_localize(None), o['review'], o['etf_review_minute'], during)
+            reviews = intraday_reviews(frames, sessions, start.tz_localize(None), o['review'], o['etf_review_minute'], during, o['etf_exit_sma'], past)
         frames = {s: opens_from_minutes(f, minutes[s]) for s, f in frames.items()}
         del minutes
     quality = pd.read_csv(args.out/'stock-quality.csv')
@@ -281,13 +282,17 @@ def run_one(job):
     if not o['uniform']:
         broker = RupeezyCosts(approved, margins if margin_on else {}, 'trader')
     scores = scores_for(frames, sessions, start.tz_localize(None), o['review'])
-    etf = SharedETF(frames, scores, sessions, leverage=leverage, broker=broker, review_frequency=o['review'],
+    if o['etf_tweaks'] is not None:    # needs same-day reviews for every week of the run
+        index = pd.read_parquet(args.index).close
+        index.index = pd.DatetimeIndex(index.index).tz_localize(None).normalize()
+        kind, extra = TweakedETF, dict(tweaks=o['etf_tweaks'], features={day: review_features(p, index, day) for day, p in past.items()})
+    etf = kind(frames, scores, sessions, leverage=leverage, broker=broker, review_frequency=o['review'],
         margin_fractions={s: margins[s] for s in frames} if margin_on and margins else None,
-        allocation_leverage=production['etf_allocation_reference'] if margin_on else None,
+        allocation_leverage=(o['etf_leverage'] or production['etf_allocation_reference']) if margin_on else None,
         cash_only_nav_threshold=o['cash_only_threshold'] if margin_on else 1.,
         mtf_eligible_only=margin_on and o['eligible_only'], entry_slippage=o['etf_entry_slippage'], entry_order=o['etf_order'], stop_check=o['etf_stop_check'],
         live_stop=o['etf_live_stop'], live_trail=o['etf_live_trail'],
-        entry_sma=o['etf_entry_sma'], intraday=reviews) if etf_on else None
+        entry_sma=o['etf_entry_sma'], intraday=reviews, momentum_exit_period=o['etf_exit_sma'], **extra) if etf_on else None
     summary, swing, curve, fills, audit = simulate_sr(streams, books, cfg, SRSettings(), ExitPolicy('support_only', support_exit=True),
         mtf=dict(virtual_capital=o['virtual'], leverage=leverage, annual_rate=broker.annual_rate*1.18 if broker else .14,
                  risk_fraction=production['swing_aggregate_stop_risk_fraction_nav'], sizing_model=o['sizing'],
@@ -334,7 +339,7 @@ def run_one(job):
 
 DEFAULTS = dict(levels='levels', swing=True, etf=True, margin=True, seed=None, sizing='production_planned_stop', eligible_only=True,
                 uniform=False, review='weekly', etf_order=None, etf_entry_slippage=None, etf_stop_check='monthly',
-                etf_live_stop=None, etf_live_trail=None, etf_entry_sma=None, etf_open_margin=None, etf_minute_opens=False, etf_review_minute=None, without_etfs=(),
+                etf_live_stop=None, etf_live_trail=None, etf_entry_sma=None, etf_open_margin=None, etf_minute_opens=False, etf_review_minute=None, etf_tweaks=None, etf_leverage=None, etf_exit_sma=40, without_etfs=(),
                 forced_sale_level=1.)    # 1 sells when initial margin runs short; 0 never does, as in paper trading today
 RUNS = dict(full={}, etf_only=dict(swing=False), swing_only=dict(etf=False), full_no_margin=dict(margin=False),
     etf_only_no_margin=dict(swing=False, margin=False), full_5lakh=dict(capital=500000.),
@@ -378,13 +383,16 @@ MINUTE_RUNS = {name.replace('clean', 'minute', 1): {**o, 'etf_minute_opens': Tru
 # Weekly review during the review day itself, on the prices known at that time, with sales and buys in the 15 minutes after it.
 SAMEDAY = {name.replace('minute', f'at{hour}', 1): {**o, 'etf_review_minute': at} for name, o in MINUTE_RUNS.items()
     if name.startswith(('minute_buy', 'minute_skip')) for hour, at in ((14, 285), (15, 345))}
+# Chosen with scripts/tune_etf.py: a slower SMA exit, less borrowing with idle cash used first, and grown winners cut back weekly.
+TUNED = {name.replace('at14_skip', f'tuned_{label}', 1): {**o, 'etf_exit_sma': 100, **extra} for name, o in SAMEDAY.items() if name.startswith('at14_skip')
+    for label, extra in [(f'{x}x', dict(etf_leverage=x, etf_tweaks=dict(cash_first=True, trim=.25))) for x in (2, 3, 4)]+[('cash', dict(margin=False))]}
 COLUMNS = ['final_equity', 'total_return', 'cagr', 'max_drawdown_daily', 'worst_day', 'margin_liquidations', 'interest_paid',
            'total_transaction_fees', 'swing_pnl', 'etf_pnl', 'swing_trades', 'etf_trades', 'swing_win_rate', 'etf_cash_only_since']
 
 
 def run(args):
     jobs = {**RUNS, **{f'{name}_order{seed}': {**RUNS[name], 'seed': seed} for seed in range(args.seeds) for name in ('full', 'full_paper')}}
-    jobs = {k: v for k, v in {**jobs, **OCTOBER, **PAPER, **STOPS, **ENTRY, **CLEAN, **MINUTE_RUNS, **SAMEDAY}.items() if (k in args.only if args.only else k in jobs)}
+    jobs = {k: v for k, v in {**jobs, **OCTOBER, **PAPER, **STOPS, **ENTRY, **CLEAN, **MINUTE_RUNS, **SAMEDAY, **TUNED}.items() if (k in args.only if args.only else k in jobs)}
     rows = []
     with get_context('fork').Pool(args.workers) as pool:
         for label, summary in pool.imap_unordered(run_one, [(k, args, v) for k, v in jobs.items()], chunksize=1):

@@ -77,3 +77,13 @@ def test_trimming_sells_only_the_excess_and_keeps_the_books():
     p, sold = b.positions['E8'], b.trades[0]
     assert sold['exit_reason'] == 'Trim' and sold['quantity']+p['quantity'] == 400
     assert abs(b.value('E8')-100_000/6) < b.marks['E8'] and abs(p['cost']/p['quantity']-100) < 1e-9
+
+
+def test_grown_winners_leave_less_room_for_new_buys_under_the_gross_cap():
+    held = dict(quantity=900, entry_time=STAMP-pd.Timedelta(days=7), entry_price=100., peak=100., cost=90_000., buy_fee=0.)
+    b = book(tweaks=dict(gross_cap=True))
+    b.positions['E8'], b.marks['E8'] = dict(held), 100.
+    b.observe_nav(STAMP, 100_000.)
+    b.intraday_review(STAMP)
+    b.entries(STAMP, 100_000., b.gross())
+    assert set(b.positions) == {'E8'}

@@ -17,6 +17,7 @@ TWEAKS = dict(
     target_vol=None,    # each ETF gets at most target_vol / its own yearly 20-session volatility of its usual size
     regime=None,        # (sessions, factor): size times factor while the index is below its average over that many sessions
     brake=None,         # (fall, factor): size times factor while the account is this far below its peak
+    gross_cap=False,    # buys never lift all ETFs together above the borrowing level, even when winners have grown past their size
     trim=None,          # at each review, sell an ETF back to its target size when it is this share above it
     cash_first=False,   # pay in full with idle cash where enough stays free to fund the other places with margin
 )
@@ -95,7 +96,11 @@ class TweakedETF(SharedETF):
 
     def allocation(self, row, nav, cash_only):
         usual = self.size(row['symbol'], nav)
-        return min(usual, nav/self.max_positions) if cash_only else usual
+        size = min(usual, nav/self.max_positions) if cash_only else usual
+        if self.tweak['gross_cap']:
+            room = self.allocation_leverage*self.factor*nav-self.gross()
+            size = min(size, room) if room >= .2*usual else 0.    # not worth the fixed charges below that
+        return size
 
     def pays_cash(self, row, allocation, headroom, nav):
         if not self.tweak['cash_first']:

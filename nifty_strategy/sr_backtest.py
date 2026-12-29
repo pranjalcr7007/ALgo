@@ -414,6 +414,8 @@ def simulate_sr(streams, books, cfg, settings, policy, progress=None, mtf=None, 
                     p['pending_stop'] = max(p['stop'], p['entry_price']*(1+fees)/((1-fees)*(1-slip)))
             marks[symbol] = r[4]
         if shared and shared.is_close(stamp):
+            if hasattr(shared, 'intraday_stops'):
+                cash += shared.intraday_stops(stamp)
             shared.mark(stamp, 'close')
             available = {s: r for s, r, _ in batch}
             while (positions or shared.positions) and funding_breach():

@@ -176,3 +176,58 @@ def test_entry_order_and_entry_slippage_are_optional():
     assert bought(entry_slippage=.005)['A']['quantity'] < bought()['A']['quantity']
     with pytest.raises(ValueError):
         bought(entry_order='size')
+
+
+def test_stop_check_frequency_decides_when_a_crash_is_sold():
+    dates = pd.bdate_range('2024-01-01', '2024-03-29')
+    crash = pd.Timestamp('2024-01-24')    # a Wednesday, three weeks into the month
+    price = pd.Series(100., index=dates)
+    price[crash:] = 70.
+    frame = pd.DataFrame({'open': price, 'close': price})
+    scores = pd.DataFrame([dict(signal_date=str(d.date()), symbol='A', target=True, rank=1, entry_gate=True, median_volume=1000000, close=100.)
+                           for d in dates])
+
+    def sold(check):
+        etf = SharedETF({'A': frame}, scores, dates, momentum_exit_enabled=False, review_frequency='weekly', stop_check=check)
+        etf.pending = dict(targets=[target('A')], exits=[], signal=dates[0])
+        for date in dates[1:]:
+            stamp = date.tz_localize('Asia/Kolkata')
+            opening, closing = stamp+pd.Timedelta(hours=9, minutes=15), stamp+pd.Timedelta(hours=15, minutes=29)
+            etf.mark(opening, 'open')
+            etf.exits(opening)
+            etf.entries(opening, 500000., etf.gross())
+            etf.mark(closing, 'close')
+            etf.signals(closing)
+            if etf.trades:
+                assert not etf.positions, 'bought back at the open it was sold'
+                return etf.trades[0]['exit_time'].date().isoformat(), etf.trades[0]['exit_reason']
+    assert sold('daily') == ('2024-01-25', 'SL')
+    assert sold('weekly') == ('2024-01-30', 'SL')
+    assert sold('monthly') == ('2024-02-02', 'SL')
+    with pytest.raises(ValueError):
+        sold('hourly')
+
+
+def test_live_stops_fill_at_the_level_or_at_a_lower_open():
+    dates = pd.bdate_range('2024-01-01', periods=50)
+
+    def run(days, **options):
+        frame = pd.DataFrame({'open': 100., 'high': 100., 'low': 100., 'close': 100.}, index=dates)
+        for i, row in days.items():
+            frame.iloc[i] = row
+        etf = SharedETF({'A': frame}, pd.DataFrame(), dates, slippage=0., momentum_exit_enabled=False, **options)
+        etf.pending = dict(targets=[target('A')], exits=[], signal=dates[0])
+        for date in dates[1:4]:
+            opening, closing = (date.tz_localize('Asia/Kolkata')+pd.Timedelta(minutes=m) for m in (555, 929))
+            etf.mark(opening, 'open')
+            etf.exits(opening)
+            etf.entries(opening, 500000., etf.gross())
+            etf.intraday_stops(closing)
+        return [(t['exit_time'].strftime('%d %H:%M'), round(t['exit_price'], 6), t['exit_reason']) for t in etf.trades]
+    assert run({1: (100, 100, 89, 95)}, live_stop=.10) == [('02 15:29', 90., 'live_stop')]    # active on the day of entry
+    assert run({2: (80, 85, 78, 84)}, live_stop=.10) == [('03 09:15', 80., 'live_stop')]      # opens below the stop
+    assert run({2: (100, 120, 95, 118), 3: (118, 118, 105, 106)}, live_stop=.10) == []
+    assert run({2: (100, 120, 95, 118), 3: (118, 118, 105, 106)}, live_trail=.10) == [('04 15:29', 108., 'live_trailing_stop')]
+    # That day's high counts from the next day, whose open is already below the raised stop.
+    assert run({2: (100, 120, 95, 118)}, live_trail=.10) == [('04 09:15', 100., 'live_trailing_stop')]
+    assert run({1: (100, 100, 50, 95)}) == []

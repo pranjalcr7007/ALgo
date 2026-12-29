@@ -179,7 +179,8 @@ def run_one(job):
         margin_fractions={s: margins[s] for s in frames} if margin_on and margins else None,
         allocation_leverage=production['etf_allocation_reference'] if margin_on else None,
         cash_only_nav_threshold=o['cash_only_threshold'] if margin_on else 1.,
-        mtf_eligible_only=margin_on and o['eligible_only'], entry_slippage=o['etf_entry_slippage'], entry_order=o['etf_order']) if etf_on else None
+        mtf_eligible_only=margin_on and o['eligible_only'], entry_slippage=o['etf_entry_slippage'], entry_order=o['etf_order'], stop_check=o['etf_stop_check'],
+        live_stop=o['etf_live_stop'], live_trail=o['etf_live_trail']) if etf_on else None
     summary, swing, curve, fills, audit = simulate_sr(streams, books, cfg, SRSettings(), ExitPolicy('support_only', support_exit=True),
         mtf=dict(virtual_capital=o['virtual'], leverage=leverage, annual_rate=broker.annual_rate*1.18 if broker else .14,
                  risk_fraction=production['swing_aggregate_stop_risk_fraction_nav'], sizing_model=o['sizing'],
@@ -225,7 +226,8 @@ def run_one(job):
 
 
 DEFAULTS = dict(levels='levels', swing=True, etf=True, margin=True, seed=None, sizing='production_planned_stop', eligible_only=True,
-                uniform=False, review='weekly', etf_order=None, etf_entry_slippage=None, without_etfs=(),
+                uniform=False, review='weekly', etf_order=None, etf_entry_slippage=None, etf_stop_check='monthly',
+                etf_live_stop=None, etf_live_trail=None, without_etfs=(),
                 forced_sale_level=1.)    # 1 sells when initial margin runs short; 0 never does, as in paper trading today
 RUNS = dict(full={}, etf_only=dict(swing=False), swing_only=dict(etf=False), full_no_margin=dict(margin=False),
     etf_only_no_margin=dict(swing=False, margin=False), full_5lakh=dict(capital=500000.),
@@ -249,13 +251,19 @@ PAPER = dict(paper_now=NOW, paper_now_all_etfs={**NOW, 'without_etfs': ()}, pape
     paper_now_forced_sales={**NOW, 'forced_sale_level': 1.}, paper_now_etf_only={**NOW, 'swing': False},
     paper_now_no_cash_rule={**NOW, 'cash_only_threshold': 1e12},
     **{f'paper_now_order{seed}': {**NOW, 'seed': seed, 'etf_order': seed} for seed in range(12)})
+# ETF stop loss research, at both buying costs: rank order plus random orders. The 20% trailing stop and SMA40 exit stay on throughout.
+# 'live' rests a stop from the moment of entry, a fixed share below the entry price; 'trail' follows the highest price instead.
+STOP_RULES = dict(monthly={}, weekly=dict(etf_stop_check='weekly'), daily=dict(etf_stop_check='daily'),
+    **{f'live{x}': dict(etf_live_stop=x/100) for x in (15, 10, 5)}, **{f'trail{x}': dict(etf_live_trail=x/100) for x in (15, 10, 5)})
+STOPS = {f'stop_{rule}_{cost}_{order}': {**NOW, **o, 'etf_entry_slippage': slip, 'etf_order': order, 'seed': None if order == 'rank' else order}
+    for rule, o in STOP_RULES.items() for cost, slip in (('open', .001), ('dear', .005)) for order in ('rank', 0, 1, 2)}
 COLUMNS = ['final_equity', 'total_return', 'cagr', 'max_drawdown_daily', 'worst_day', 'margin_liquidations', 'interest_paid',
            'total_transaction_fees', 'swing_pnl', 'etf_pnl', 'swing_trades', 'etf_trades', 'swing_win_rate', 'etf_cash_only_since']
 
 
 def run(args):
     jobs = {**RUNS, **{f'{name}_order{seed}': {**RUNS[name], 'seed': seed} for seed in range(args.seeds) for name in ('full', 'full_paper')}}
-    jobs = {k: v for k, v in {**jobs, **OCTOBER, **PAPER}.items() if (k in args.only if args.only else k in jobs)}
+    jobs = {k: v for k, v in {**jobs, **OCTOBER, **PAPER, **STOPS}.items() if (k in args.only if args.only else k in jobs)}
     rows = []
     with get_context('fork').Pool(args.workers) as pool:
         for label, summary in pool.imap_unordered(run_one, [(k, args, v) for k, v in jobs.items()], chunksize=1):

@@ -1,5 +1,7 @@
 # Nifty 500 strategy research and alerts
 
+**Start with [AGENTS.md](AGENTS.md):** the current strategy, decisions, results and open work. Much of this README describes the September 2026 research.
+
 A working Python/Pandas implementation of the attached Chartink screener, with configurable indicators, one-minute execution backtests, and a persistent buy-signal inbox. FYERS is the default data provider. Start with [FYERS setup and backtest commands](docs/FYERS_QUICKSTART.md); the Upstox instructions below are an optional alternative. This repository places no orders.
 
 The engine and synthetic-data demonstration run locally. Thirty automated tests pass; the synthetic integration run exercises five trades. Authenticated provider downloads and live notification delivery have not been exercised without credentials. A real two-year result requires your chosen provider token, downloaded prices, and point-in-time fundamental records. No market-performance claim is made by the demo.

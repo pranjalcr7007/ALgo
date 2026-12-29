@@ -276,6 +276,9 @@ def simulate_sr(streams, books, cfg, settings, policy, progress=None, mtf=None, 
 
         if shared and shared.is_open(stamp):
             cash += shared.entries(stamp, equity(), equity()-cash, swing_extra_margin())
+        if shared and getattr(shared, 'intraday', None) and shared.is_intraday_review(stamp):
+            cash += shared.intraday_review(stamp)
+            cash += shared.entries(stamp, equity(), equity()-cash, swing_extra_margin())
         entry_batch = sorted(batch, key=lambda item: (-(item[1][12] if np.isfinite(item[1][12]) else -np.inf), item[0])) if momentum else batch
         for symbol, r, _ in entry_batch:
             if not r[6]:

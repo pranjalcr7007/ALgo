@@ -3,7 +3,7 @@ import json
 import pandas as pd
 
 from nifty_strategy.sr_backtest import SR_COLUMNS
-from scripts.backtest_full_system import CONFIG, DEFAULTS, MINUTE_RUNS, OCTOBER, PAPER, RUNS, counted_days, opens_from_minutes, prepare_symbol, signal_config, swing_streams, without_freak_opens
+from scripts.backtest_full_system import CONFIG, DEFAULTS, MINUTE_RUNS, OCTOBER, PAPER, RUNS, SAMEDAY, counted_days, opens_from_minutes, prepare_symbol, prices_during_day, intraday_reviews, signal_config, swing_streams, without_freak_opens
 from scripts.backtest_qa_stretch import production_parameters
 
 IST = 'Asia/Kolkata'
@@ -91,7 +91,7 @@ def test_only_days_with_300_minutes_count_towards_the_one_year_high():
 
 
 def test_paper_runs_use_only_known_options():
-    assert all(set(v) <= {*DEFAULTS, 'cash_only_threshold'} for v in [*PAPER.values(), *MINUTE_RUNS.values()])
+    assert all(set(v) <= {*DEFAULTS, 'cash_only_threshold'} for v in [*PAPER.values(), *MINUTE_RUNS.values(), *SAMEDAY.values()])
 
 
 def test_freak_opens_are_held_near_the_closes_around_them():
@@ -111,3 +111,47 @@ def test_minute_prices_replace_odd_opens_on_the_daily_scale():
     out = opens_from_minutes(daily, minutes)
     assert out.iloc[0].round(4).to_dict() == dict(open=100.5, high=101., low=99., close=100.)
     assert out.iloc[1].to_dict() == daily.iloc[1].to_dict()
+
+
+def minute_rows(day, prices, volume=100):
+    start = pd.Timestamp(f'{day} 09:15', tz=IST).tz_convert('UTC')
+    return [dict(timestamp=start+pd.Timedelta(minutes=m), open=p, high=p, low=p, close=p, volume=volume) for m, p in prices.items()]
+
+
+def test_prices_during_the_day_use_only_what_was_known_by_then():
+    days = pd.to_datetime(['2024-01-01', '2024-01-02', '2024-01-03'])
+    daily = pd.DataFrame(dict(open=50., high=60., low=40., close=[50., 55., 30.], volume=1000), index=days)
+    minutes = pd.DataFrame([*minute_rows('2024-01-01', {0: 98., 374: 100.}), *minute_rows('2024-01-02', {284: 104., 285: 106., 290: 108., 374: 112.}),
+                            *minute_rows('2024-01-03', {100: 60., 374: 60.})])
+    out = prices_during_day(daily, minutes, 285)
+    # The scale of the day before (50/100), not the 55/112 that is only known after the close.
+    assert out.known.round(6).tolist()[1:] == [52., round(60*55/112, 6)]
+    assert round(out.fill.iloc[1], 6) == round(107*55/112, 6)    # 14:00-14:14 only
+    assert out.fill.iloc[2] == 30.    # nothing traded at 14:00, so the next trade
+
+
+def test_same_day_review_ranks_and_trades_on_prices_known_at_two_pm():
+    from nifty_strategy.shared_etf import SharedETF
+    days = pd.bdate_range('2022-12-01', '2024-01-12')
+    rising = lambda pace: pd.Series([100*(1+pace)**i for i in range(len(days))], index=days)
+    close = {f'E{k}': rising(.0002*(k+1)) for k in range(7)}
+    monday = pd.Timestamp('2024-01-08')
+    known = {s: c.copy() for s, c in close.items()}
+    known['E0'][monday] *= 1.02*1.5    # leads at 2 PM, falls back by the close
+    frames = {s: pd.DataFrame(dict(open=c, high=c, low=c, close=c, volume=1_000_000)) for s, c in close.items()}
+    during = {s: pd.DataFrame(dict(known=known[s], fill=known[s]*1.001)) for s in frames}
+    reviews = intraday_reviews(frames, days, monday, 'weekly', 285, during)
+    assert list(reviews) == [monday] and reviews[monday]['time'] == '14:00'
+    book = SharedETF(frames, pd.DataFrame(), days, leverage=1., review_frequency='weekly', stop_check='daily', intraday=reviews)
+    stamp = pd.Timestamp('2024-01-08 14:00', tz=IST)
+    assert book.is_intraday_review(stamp) and not book.is_intraday_review(stamp+pd.Timedelta(minutes=1))
+    book.positions['E1'] = dict(quantity=1, entry_time=stamp-pd.Timedelta(days=7), entry_price=100., peak=100., cost=100., buy_fee=0.)
+    book.marks['E1'] = 100.
+    cash = 100_000+book.intraday_review(stamp)
+    book.entries(stamp, cash, 0.)
+    assert set(book.positions) == {'E0', 'E2', 'E3', 'E4', 'E5', 'E6'}
+    assert book.trades[0]['exit_reason'] == 'Rotation' and book.trades[0]['exit_time'] == stamp
+    assert abs(book.positions['E0']['entry_price']/(known['E0'][monday]*1.001*1.001)-1) < 1e-9
+    book.mark(pd.Timestamp('2024-01-08 15:29', tz=IST), 'close')
+    book.signals(pd.Timestamp('2024-01-08 15:29', tz=IST))    # no second review at the close; only the stops are checked
+    assert book.pending['targets'] == [] and [s for s, r in book.pending['exits']] == ['E0']

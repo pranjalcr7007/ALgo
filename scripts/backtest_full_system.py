@@ -25,7 +25,8 @@ from nifty_strategy.config import load_config
 from nifty_strategy.entry_stretch import entry_features, gated_rows, hourly_stretch
 from nifty_strategy.fundamental_screen import apply_screen, load_quarters
 from nifty_strategy.rupeezy_costs import RupeezyCosts
-from nifty_strategy.shared_etf import SharedETF
+from nifty_strategy.etf_rotation import momentum_exit_flags, rank_at
+from nifty_strategy.shared_etf import SharedETF, review_dates
 from nifty_strategy.sr_backtest import SR_COLUMNS, ExitPolicy, simulate_sr
 from nifty_strategy.strategy import signals, validate_minutes
 from nifty_strategy.support_resistance import SRSettings, add_hourly_features, build_level_book
@@ -150,10 +151,7 @@ def opens_from_minutes(frame, minutes, first=OPENING_MINUTES):
     `minutes` has timestamp, open, high, low, close and volume. Its prices may be on another split scale, so each day is
     scaled by the two sources' closes. Lows and highs come from the minutes' closes, which leaves out single odd prints.
     Days without minute prices keep the row they came with."""
-    stamps = pd.DatetimeIndex(minutes.timestamp)
-    stamps = (stamps.tz_localize('UTC') if stamps.tz is None else stamps).tz_convert(IST)
-    m = minutes.assign(day=stamps.normalize().tz_localize(None), minute=stamps.hour*60+stamps.minute-555)
-    m = m[m.minute.between(0, 374) & m.volume.gt(0)].sort_values(['day', 'minute'])
+    m = session_minutes(minutes)
     early = m[m.minute.lt(first)]
     value = (early[['high', 'low', 'close']].mean(axis=1)*early.volume).groupby(early.day).sum()
     days = m.groupby('day').agg(low=('close', 'min'), high=('close', 'max'), close=('close', 'last'))
@@ -164,6 +162,61 @@ def opens_from_minutes(frame, minutes, first=OPENING_MINUTES):
     out = frame.copy()
     for column in ('open', 'low', 'high'):
         out.loc[days.index, column] = days[column]*scale
+    return out
+
+
+FILL_MINUTES = 15
+
+
+def session_minutes(minutes):
+    """Traded minutes with their day and their minute of the session, 0 for 9:15."""
+    stamps = pd.DatetimeIndex(minutes.timestamp)
+    stamps = (stamps.tz_localize('UTC') if stamps.tz is None else stamps).tz_convert(IST)
+    m = minutes.assign(day=stamps.normalize().tz_localize(None), minute=stamps.hour*60+stamps.minute-555)
+    return m[m.minute.between(0, 374) & m.volume.gt(0)].sort_values(['day', 'minute'])
+
+
+def prices_during_day(frame, minutes, at, window=FILL_MINUTES):
+    """Per day: `known`, the last price before minute `at` of the session, and `fill`, the average traded price of the next
+    `window` minutes, or the first later price if nothing traded in them. Both are on the daily price scale.
+
+    `known` uses the scale of the day before, so nothing after `at` leaks into a ranking. Only a split between the two days,
+    seen as a jump in scale, uses the day's own."""
+    m = session_minutes(minutes)
+    m = m[m.day.isin(frame.index)]
+    last = m.groupby('day').close.last()
+    scale = frame.close.reindex(last.index)/last
+    before = scale.shift().fillna(scale)
+    before = before.where((scale/before).between(.8, 1.25), scale)
+    after = m[m.minute.ge(at)]
+    now = after[after.minute.lt(at+window)]
+    value = (now[['high', 'low', 'close']].mean(axis=1)*now.volume).groupby(now.day).sum()
+    fill = (value/now.groupby('day').volume.sum()).reindex(last.index).fillna(after.groupby('day').open.first())
+    return pd.DataFrame(dict(known=m[m.minute.lt(at)].groupby('day').close.last()*before, fill=fill*scale)).reindex(last.index)
+
+
+def intraday_reviews(frames, sessions, start, frequency, at, prices, period=40):
+    """Reviews done at minute `at`: scores and SMA exits with the price known then in place of the close. A date on which under
+    half of the ETFs have such a price is left out, so it keeps the closing review."""
+    out, time = {}, f'{(555+at)//60:02d}:{(555+at)%60:02d}'
+    for day in review_dates(sessions, frequency):
+        listed = [s for s, f in frames.items() if day in f.index]
+        known = {s: prices[s].known.get(day, np.nan) for s in listed}
+        known = {s: v for s, v in known.items() if v > 0}
+        if day < start or len(known) < len(listed)/2:
+            continue
+        past, flagged = {}, set()
+        for s, f in frames.items():
+            f = f.loc[:day, ['close', 'volume']].copy()
+            if day in f.index and len(f) > 1:    # without a price by then, the previous close; the day's volume is not known yet
+                f.loc[day, 'close'] = known.get(s, f.close.iloc[-2])
+                f.loc[day, 'volume'] = f.volume.iloc[-2]
+            past[s] = f
+            days = sessions[sessions <= day][-period-2:]
+            if bool(momentum_exit_flags(f.close, days, period).iloc[-1]):
+                flagged.add(s)
+        fills = {s: float(prices[s].fill[day]) for s in known if prices[s].fill.get(day, np.nan) > 0}
+        out[day] = dict(time=time, scores=pd.DataFrame(rank_at(past, day, sessions, universe=list(frames))[0]), flagged=flagged, fills=fills)
     return out
 
 
@@ -192,8 +245,14 @@ def run_one(job):
     frames = {s: f for s, f in frames.items() if s not in o['without_etfs']}
     if o['etf_open_margin'] is not None:
         frames = {s: without_freak_opens(f, o['etf_open_margin']) for s, f in frames.items()}
+    reviews = None
     if o['etf_minute_opens']:
-        frames = {s: opens_from_minutes(f, pd.read_parquet(args.etf_minutes/f'{s}.parquet')) for s, f in frames.items()}
+        minutes = {s: pd.read_parquet(args.etf_minutes/f'{s}.parquet') for s in frames}
+        if o['etf_review_minute'] is not None:
+            during = {s: prices_during_day(f, minutes[s], o['etf_review_minute']) for s, f in frames.items()}
+            reviews = intraday_reviews(frames, sessions, start.tz_localize(None), o['review'], o['etf_review_minute'], during)
+        frames = {s: opens_from_minutes(f, minutes[s]) for s, f in frames.items()}
+        del minutes
     quality = pd.read_csv(args.out/'stock-quality.csv')
     symbols = list(quality.loc[quality.status.eq('accepted') & quality.signals.gt(0), 'symbol'])
     # Same-minute signals are taken in name order. A seed replaces that order with a random one.
@@ -226,7 +285,7 @@ def run_one(job):
         cash_only_nav_threshold=o['cash_only_threshold'] if margin_on else 1.,
         mtf_eligible_only=margin_on and o['eligible_only'], entry_slippage=o['etf_entry_slippage'], entry_order=o['etf_order'], stop_check=o['etf_stop_check'],
         live_stop=o['etf_live_stop'], live_trail=o['etf_live_trail'],
-        entry_sma=o['etf_entry_sma']) if etf_on else None
+        entry_sma=o['etf_entry_sma'], intraday=reviews) if etf_on else None
     summary, swing, curve, fills, audit = simulate_sr(streams, books, cfg, SRSettings(), ExitPolicy('support_only', support_exit=True),
         mtf=dict(virtual_capital=o['virtual'], leverage=leverage, annual_rate=broker.annual_rate*1.18 if broker else .14,
                  risk_fraction=production['swing_aggregate_stop_risk_fraction_nav'], sizing_model=o['sizing'],
@@ -273,7 +332,7 @@ def run_one(job):
 
 DEFAULTS = dict(levels='levels', swing=True, etf=True, margin=True, seed=None, sizing='production_planned_stop', eligible_only=True,
                 uniform=False, review='weekly', etf_order=None, etf_entry_slippage=None, etf_stop_check='monthly',
-                etf_live_stop=None, etf_live_trail=None, etf_entry_sma=None, etf_open_margin=None, etf_minute_opens=False, without_etfs=(),
+                etf_live_stop=None, etf_live_trail=None, etf_entry_sma=None, etf_open_margin=None, etf_minute_opens=False, etf_review_minute=None, without_etfs=(),
                 forced_sale_level=1.)    # 1 sells when initial margin runs short; 0 never does, as in paper trading today
 RUNS = dict(full={}, etf_only=dict(swing=False), swing_only=dict(etf=False), full_no_margin=dict(margin=False),
     etf_only_no_margin=dict(swing=False, margin=False), full_5lakh=dict(capital=500000.),
@@ -314,13 +373,16 @@ CLEAN = {**{name.replace('stop', 'cleanstop', 1): {**o, 'etf_open_margin': .01} 
     **{name.replace('stop_monthly', 'clean_now', 1): {**o, 'etf_open_margin': .01} for name, o in STOPS.items() if name.startswith('stop_monthly')}}
 # The same with real minute prices for ETF fills (`--etf-minutes`); days without them keep the corrected daily opens.
 MINUTE_RUNS = {name.replace('clean', 'minute', 1): {**o, 'etf_minute_opens': True} for name, o in CLEAN.items()}
+# Weekly review during the review day itself, on the prices known at that time, with sales and buys in the 15 minutes after it.
+SAMEDAY = {name.replace('minute', f'at{hour}', 1): {**o, 'etf_review_minute': at} for name, o in MINUTE_RUNS.items()
+    if name.startswith(('minute_buy', 'minute_skip')) for hour, at in ((14, 285), (15, 345))}
 COLUMNS = ['final_equity', 'total_return', 'cagr', 'max_drawdown_daily', 'worst_day', 'margin_liquidations', 'interest_paid',
            'total_transaction_fees', 'swing_pnl', 'etf_pnl', 'swing_trades', 'etf_trades', 'swing_win_rate', 'etf_cash_only_since']
 
 
 def run(args):
     jobs = {**RUNS, **{f'{name}_order{seed}': {**RUNS[name], 'seed': seed} for seed in range(args.seeds) for name in ('full', 'full_paper')}}
-    jobs = {k: v for k, v in {**jobs, **OCTOBER, **PAPER, **STOPS, **ENTRY, **CLEAN, **MINUTE_RUNS}.items() if (k in args.only if args.only else k in jobs)}
+    jobs = {k: v for k, v in {**jobs, **OCTOBER, **PAPER, **STOPS, **ENTRY, **CLEAN, **MINUTE_RUNS, **SAMEDAY}.items() if (k in args.only if args.only else k in jobs)}
     rows = []
     with get_context('fork').Pool(args.workers) as pool:
         for label, summary in pool.imap_unordered(run_one, [(k, args, v) for k, v in jobs.items()], chunksize=1):
@@ -335,9 +397,38 @@ def run(args):
     table.sort_values('run').to_csv(args.out/'comparison.csv', index=False)
 
 
+def rank_times(args):
+    """How the weekly top six at 2 PM and 3 PM differ from the closing one, and how prices move from then to the next morning."""
+    start, end = pd.Timestamp(args.start), pd.Timestamp(args.end)
+    frames, sessions, _ = load_etfs(args.etf_prices, ETF_DATA_END)
+    frames = {s: without_freak_opens(f, .01) for s, f in frames.items() if s not in DAILY.get('without_etfs', ())}
+    minutes = {s: pd.read_parquet(args.etf_minutes/f'{s}.parquet') for s in frames}
+    mornings = {s: opens_from_minutes(f, minutes[s]).open for s, f in frames.items()}
+    closing = scores_for(frames, sessions, start, 'weekly')
+    rows = []
+    for hour, at in ((14, 285), (15, 345)):
+        during = {s: prices_during_day(f, minutes[s], at) for s, f in frames.items()}
+        for day, review in intraday_reviews(frames, sessions, start, 'weekly', at, during).items():
+            following = sessions[sessions > day]
+            if day > end or not len(following):
+                continue
+            pick = lambda scores: set(scores.loc[scores.target.eq(True), 'symbol'])
+            then, late = pick(review['scores']), pick(closing[closing.signal_date.eq(str(day.date()))])
+            flags = {s for s in late if bool(momentum_exit_flags(frames[s].close.loc[:day], sessions[sessions <= day][-42:], 40).iloc[-1])}
+            moves = [mornings[s].get(following[0], np.nan)/review['fills'][s]-1 for s in then & set(review['fills'])]
+            rows.append(dict(date=day.date(), hour=hour, top_six=' '.join(sorted(then)), closing_top_six=' '.join(sorted(late)),
+                changed=len(then-late), exit_on_then=len(then & review['flagged']), exit_on_at_close=len(flags),
+                next_morning_vs_fill=float(np.nanmean(moves)) if len(moves) else np.nan))
+    table = pd.DataFrame(rows)
+    table.to_csv(args.out/'rank-times.csv', index=False)
+    print(table.groupby('hour').agg(reviews=('date', 'size'), any_change=('changed', lambda x: (x > 0).mean()), mean_changed=('changed', 'mean'),
+        exit_on_then=('exit_on_then', 'mean'), exit_on_at_close=('exit_on_at_close', 'mean'), next_morning_mean=('next_morning_vs_fill', 'mean'),
+        next_morning_median=('next_morning_vs_fill', 'median'), next_morning_sd=('next_morning_vs_fill', 'std')).to_string())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('step', choices=['prepare', 'run'])
+    parser.add_argument('step', choices=['prepare', 'run', 'ranks'])
     parser.add_argument('--data', type=Path, default=Path('data/canonical-indianmarkets'))
     parser.add_argument('--etf-prices', type=Path, default=Path('data/nse_bhavcopy/all.parquet'))
     parser.add_argument('--etf-minutes', type=Path, help='run: folder of one-minute parquet files, one per ETF')
@@ -354,7 +445,7 @@ def main():
     parser.add_argument('--seeds', type=int, default=0)
     parser.add_argument('--only', nargs='*')
     args = parser.parse_args()
-    prepare(args) if args.step == 'prepare' else run(args)
+    dict(prepare=prepare, run=run, ranks=rank_times)[args.step](args)
 
 
 if __name__ == '__main__':

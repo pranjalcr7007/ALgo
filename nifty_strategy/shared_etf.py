@@ -25,7 +25,7 @@ class SharedETF:
                  exposure_limits=None, broker=None, allocation_leverage=None, momentum_exit_enabled=True,
                  review_frequency='monthly', momentum_exit_period=40, cash_only_nav_threshold=None,
                  mtf_eligible_only=False, entry_slippage=None, entry_order=None, stop_check='monthly',
-                 live_stop=None, live_trail=None, entry_sma=None):
+                 live_stop=None, live_trail=None, entry_sma=None, intraday=None):
         self.frames, self.scores, self.sessions = frames, scores, sessions
         self.leverage, self.fee, self.slip = leverage, fee, slippage
         self.entry_slip = slippage if entry_slippage is None else entry_slippage
@@ -74,12 +74,44 @@ class SharedETF:
         self.entry_sma = entry_sma
         self.stop_checks = set(sessions if stop_check == 'daily' else review_dates(sessions, stop_check))
         self.reviews = set(review_dates(sessions, review_frequency))
+        # Research only: reviews done and traded during the day. Maps a review date to its time, the scores and SMA exits as known
+        # at that time, and the fill prices right after it. Other review dates keep the closing review and next-open orders.
+        self.intraday = {d: r for d, r in (intraday or {}).items() if d in self.reviews}
 
     def is_open(self, stamp):
         return stamp.strftime('%H:%M') == '09:15' and stamp.tz_localize(None).normalize() in self.sessions
 
     def is_close(self, stamp):
         return stamp.strftime('%H:%M') == '15:29' and stamp.tz_localize(None).normalize() in self.sessions
+
+    def is_intraday_review(self, stamp):
+        review = self.intraday.get(stamp.tz_localize(None).normalize())
+        return review is not None and stamp.strftime('%H:%M') == review['time']
+
+    def intraday_review(self, stamp):
+        """Rank on prices known now, sell what left the top six and queue the buys for this same minute. Stops and the SMA exit
+        still wait for the close, and sell at the next open."""
+        date, proceeds = stamp.tz_localize(None).normalize(), 0.
+        review = self.intraday[date]
+        targets, names = self.targets(review['scores'], review['flagged'])
+        for symbol in sorted(self.positions):
+            if symbol in review['fills']:
+                self.marks[symbol] = review['fills'][symbol]
+            if symbol not in names:
+                proceeds += self.sell(symbol, stamp, 'Rotation')
+            self.decisions.append(dict(date=str(date.date()), symbol=symbol, reason='RETAIN' if symbol in names else 'Rotation'))
+        self.pending = dict(targets=targets, exits=[], signal=date, fills=review['fills'])
+        return proceeds
+
+    def targets(self, rows, flagged):
+        """Rows to buy and names to keep, under the entry SMA rule."""
+        exiting = set(rows.symbol) & set(flagged) if self.entry_sma else set()
+        if self.entry_sma == 'next':
+            rows = rows[rows['rank'].notna() & ~rows.symbol.isin(exiting)].sort_values('rank').head(6)
+        else:
+            rows = rows[rows.target.eq(True)].sort_values('rank')
+        rows = rows.to_dict('records')
+        return [r for r in rows if r['symbol'] not in exiting], {r['symbol'] for r in rows}
 
     def mark(self, stamp, column):
         date = stamp.tz_localize(None).normalize()
@@ -191,10 +223,11 @@ class SharedETF:
                 continue
             if symbol in self.momentum_blocked and self.pending['signal'] <= self.momentum_blocked[symbol]:
                 continue
-            if date not in self.frames[symbol].index or row['median_volume'] <= 0:
+            fills = self.pending.get('fills')
+            if (symbol not in fills if fills is not None else date not in self.frames[symbol].index) or row['median_volume'] <= 0:
                 self.decisions.append(dict(date=str(date.date()), symbol=symbol, reason='missing_entry_quote'))
                 continue
-            raw = float(self.frames[symbol].loc[date, 'open'])
+            raw = fills[symbol] if fills is not None else float(self.frames[symbol].loc[date, 'open'])
             price = raw*(1+self.entry_slip)
             if price > row['close']*1.02:
                 self.decisions.append(dict(date=str(date.date()), symbol=symbol, reason='entry_gap_collar'))
@@ -239,22 +272,15 @@ class SharedETF:
         date = stamp.tz_localize(None).normalize()
         self.momentum_pending = ({s: date for s in self.positions if bool(self.flags[s].loc[date])}
                                  if self.momentum_exit_enabled else {})
-        if date not in self.reviews and date not in self.stop_checks:
+        review = date in self.reviews and date not in self.intraday
+        if not review and date not in self.stop_checks:
             return
-        targets = []
-        if date in self.reviews:
+        targets, names = [], set(self.positions)
+        if review:
             rows = self.scores[self.scores.signal_date.eq(str(date.date()))]
             if rows.empty:
                 raise ValueError(f'Missing causal ETF scores {date}')
-            exiting = {s for s in rows.symbol if bool(self.flags[s].loc[date])} if self.entry_sma else set()
-            if self.entry_sma == 'next':
-                rows = rows[rows['rank'].notna() & ~rows.symbol.isin(exiting)].sort_values('rank').head(6)
-            else:
-                rows = rows[rows.target.eq(True)].sort_values('rank')
-            targets = rows.to_dict('records')
-        names = {r['symbol'] for r in targets} if date in self.reviews else set(self.positions)
-        if self.entry_sma and date in self.reviews:
-            targets = [r for r in targets if r['symbol'] not in exiting]
+            targets, names = self.targets(rows, {s for s in rows.symbol if bool(self.flags[s].loc[date])})
         exits = []
         for symbol, p in self.positions.items():
             if date in self.stop_checks:

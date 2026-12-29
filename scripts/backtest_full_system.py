@@ -2,9 +2,9 @@
 
 `prepare` caches swing entries per stock. `run` replays the account with the project's own simulate_sr and SharedETF.
 Differences from scripts/backtest_qa_stretch.py, whose canonical inputs were lost: ETF prices come from NSE's daily
-files, Rupeezy margins from the October 2026 list in research/, the quarterly-results veto is off (as in paper
-trading), and a stock may miss up to 3 sessions (or 0.5% of them) and 2% of its minutes. A stock whose data ends early
-is tested until then. `prepare` keeps only the minutes a run can use, so its folder is small enough to move.
+files, Rupeezy margins from the October 2026 list in research/, the quarterly-results veto is off unless
+`--quarters` is given, and a stock may miss up to 3 sessions (or 0.5% of them) and 2% of its minutes. A stock whose
+data ends early is tested until then. `prepare` keeps only the minutes a run can use, so its folder is small enough to move.
 `prepare --october-rules` follows the 5-6 October 2026 research runs instead: buy size is limited by the previous
 minute's volume, and signals do not expire. Add `--quarters` to restore those runs' quarterly-results veto.
 """
@@ -51,6 +51,12 @@ def signal_config(production, capital):
         risk_per_trade=production['swing_risk_fraction_virtual'], max_position_fraction=production['swing_position_fraction_virtual'])
 
 
+def counted_days(frame):
+    groups = frame.groupby(frame.index.normalize()+pd.Timedelta(hours=15, minutes=30))
+    days = groups.agg(dict(open='first', high='max', low='min', close='last', volume='sum'))
+    return days[groups.size() >= SHORT_DAY_MINUTES]
+
+
 def short_day_levels(minutes, settings):
     """Support levels that also count days without the 15:15-15:29 bars, common since the August 2026 closing auction."""
     original = support_resistance.resample_closed
@@ -58,9 +64,7 @@ def short_day_levels(minutes, settings):
     def tolerant(frame, interval, *args, **kwargs):
         if interval != 375:
             return original(frame, interval, *args, **kwargs)
-        groups = frame.groupby(frame.index.normalize()+pd.Timedelta(hours=15, minutes=30))
-        days = groups.agg(dict(open='first', high='max', low='min', close='last', volume='sum'))
-        return days[groups.size() >= SHORT_DAY_MINUTES]
+        return counted_days(frame)
 
     support_resistance.resample_closed = tolerant
     try:
@@ -70,7 +74,7 @@ def short_day_levels(minutes, settings):
 
 
 def prepare_symbol(job):
-    root, symbol, out, start, end, sessions, cfg, october, quarters = job
+    root, symbol, out, start, end, sessions, cfg, october, quarters, count_short_days = job
     record = dict(symbol=symbol, status='excluded', signals=0)
     warmup = (start-pd.Timedelta(days=550)).strftime('%Y-%m')
     frame = load_minutes(root, symbol, end, warmup)
@@ -89,7 +93,8 @@ def prepare_symbol(job):
     frame = validate_minutes(frame)
     decisions = signals(frame, cfg)
     if quarters is not None:
-        decisions = apply_screen(decisions, frame, quarters.loc[quarters.symbol.eq(symbol)], 'quality_reversion', max_age_days=cfg.fundamental_max_age_days)
+        decisions = apply_screen(decisions, frame, quarters.loc[quarters.symbol.eq(symbol)], 'quality_reversion', max_age_days=cfg.fundamental_max_age_days,
+                                 resampler=(lambda _: counted_days(frame)) if count_short_days else None)
     execution = add_hourly_features(execution_frame(frame, decisions) if october else production_execution_frame(frame, decisions, sessions), frame)
     execution = execution.loc[execution.timestamp.ge(start)].reset_index(drop=True)
     record.update(status='accepted', signals=int(execution.buy.sum()))
@@ -116,7 +121,7 @@ def prepare(args):
     quarters = load_quarters(args.quarters) if args.quarters else None
     records = []
     with get_context('fork').Pool(args.workers) as pool:
-        jobs = [(args.data, s, cache, pd.Timestamp(args.start, tz=IST), args.end, sessions, cfg, args.october_rules, quarters) for s in symbols]
+        jobs = [(args.data, s, cache, pd.Timestamp(args.start, tz=IST), args.end, sessions, cfg, args.october_rules, quarters, args.veto_counts_short_days) for s in symbols]
         for i, record in enumerate(pool.imap_unordered(prepare_symbol, jobs), 1):
             records.append(record)
             if i % 25 == 0:
@@ -143,6 +148,7 @@ def run_one(job):
     capital, swing_on, etf_on, margin_on, seed = (o[k] for k in ('capital', 'swing', 'etf', 'margin', 'seed'))
     start, end = pd.Timestamp(args.start, tz=IST), pd.Timestamp(args.end, tz=IST)+pd.Timedelta(days=1)
     frames, sessions, _ = load_etfs(args.etf_prices, ETF_DATA_END)
+    frames = {s: f for s, f in frames.items() if s not in o['without_etfs']}
     quality = pd.read_csv(args.out/'stock-quality.csv')
     symbols = list(quality.loc[quality.status.eq('accepted') & quality.signals.gt(0), 'symbol'])
     # Same-minute signals are taken in name order. A seed replaces that order with a random one.
@@ -173,7 +179,7 @@ def run_one(job):
         margin_fractions={s: margins[s] for s in frames} if margin_on and margins else None,
         allocation_leverage=production['etf_allocation_reference'] if margin_on else None,
         cash_only_nav_threshold=o['cash_only_threshold'] if margin_on else 1.,
-        mtf_eligible_only=margin_on and o['eligible_only']) if etf_on else None
+        mtf_eligible_only=margin_on and o['eligible_only'], entry_slippage=o['etf_entry_slippage'], entry_order=o['etf_order']) if etf_on else None
     summary, swing, curve, fills, audit = simulate_sr(streams, books, cfg, SRSettings(), ExitPolicy('support_only', support_exit=True),
         mtf=dict(virtual_capital=o['virtual'], leverage=leverage, annual_rate=broker.annual_rate*1.18 if broker else .14,
                  risk_fraction=production['swing_aggregate_stop_risk_fraction_nav'], sizing_model=o['sizing'],
@@ -219,7 +225,7 @@ def run_one(job):
 
 
 DEFAULTS = dict(levels='levels', swing=True, etf=True, margin=True, seed=None, sizing='production_planned_stop', eligible_only=True,
-                uniform=False, review='weekly',
+                uniform=False, review='weekly', etf_order=None, etf_entry_slippage=None, without_etfs=(),
                 forced_sale_level=1.)    # 1 sells when initial margin runs short; 0 never does, as in paper trading today
 RUNS = dict(full={}, etf_only=dict(swing=False), swing_only=dict(etf=False), full_no_margin=dict(margin=False),
     etf_only_no_margin=dict(swing=False, margin=False), full_5lakh=dict(capital=500000.),
@@ -236,13 +242,20 @@ OCTOBER = {k: {**RUNS['october_settings'], **v} for k, v in dict(
     october_weekly={},                                           # +750.99%, weekly-etf-exit-sma-comparison-2026-10-06.md
     october_weekly_cash20l=dict(cash_only_threshold=2000000.),   # +744.33%, weekly-etf-cash-after20l-2026-10-06.md
 ).items()}
+# Paper trading as changed on 29 December 2026 (PR 5): ETF buys go in rank order and work until 10:00, at up to 0.5% above the first quote.
+# It has no price source for MOM100 and MOM50. Use a folder made by `prepare --quarters FILE --veto-counts-short-days`.
+NOW = dict(forced_sale_level=0., etf_order='rank', without_etfs=('MOM100', 'MOM50'))
+PAPER = dict(paper_now=NOW, paper_now_all_etfs={**NOW, 'without_etfs': ()}, paper_now_dearest_buys={**NOW, 'etf_entry_slippage': .005},
+    paper_now_forced_sales={**NOW, 'forced_sale_level': 1.}, paper_now_etf_only={**NOW, 'swing': False},
+    paper_now_no_cash_rule={**NOW, 'cash_only_threshold': 1e12},
+    **{f'paper_now_order{seed}': {**NOW, 'seed': seed, 'etf_order': seed} for seed in range(12)})
 COLUMNS = ['final_equity', 'total_return', 'cagr', 'max_drawdown_daily', 'worst_day', 'margin_liquidations', 'interest_paid',
            'total_transaction_fees', 'swing_pnl', 'etf_pnl', 'swing_trades', 'etf_trades', 'swing_win_rate', 'etf_cash_only_since']
 
 
 def run(args):
     jobs = {**RUNS, **{f'{name}_order{seed}': {**RUNS[name], 'seed': seed} for seed in range(args.seeds) for name in ('full', 'full_paper')}}
-    jobs = {k: v for k, v in {**jobs, **OCTOBER}.items() if (k in args.only if args.only else k in jobs)}
+    jobs = {k: v for k, v in {**jobs, **OCTOBER, **PAPER}.items() if (k in args.only if args.only else k in jobs)}
     rows = []
     with get_context('fork').Pool(args.workers) as pool:
         for label, summary in pool.imap_unordered(run_one, [(k, args, v) for k, v in jobs.items()], chunksize=1):
@@ -270,6 +283,7 @@ def main():
     parser.add_argument('--sessions', type=Path, help='prepare: CSV of trading dates, in place of the ETF price file')
     parser.add_argument('--october-rules', action='store_true', help='prepare: entries as in the October 2026 research runs')
     parser.add_argument('--quarters', type=Path, help='prepare: quarterly results from scripts/fetch_screener_quarters.py')
+    parser.add_argument('--veto-counts-short-days', action='store_true', help='prepare: days with 300+ minutes count towards the one-year high')
     parser.add_argument('--workers', type=int, default=4)
     parser.add_argument('--seeds', type=int, default=0)
     parser.add_argument('--only', nargs='*')

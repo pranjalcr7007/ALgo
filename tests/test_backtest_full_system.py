@@ -3,7 +3,7 @@ import json
 import pandas as pd
 
 from nifty_strategy.sr_backtest import SR_COLUMNS
-from scripts.backtest_full_system import CONFIG, OCTOBER, RUNS, prepare_symbol, signal_config, swing_streams
+from scripts.backtest_full_system import CONFIG, DEFAULTS, OCTOBER, PAPER, RUNS, counted_days, prepare_symbol, signal_config, swing_streams
 from scripts.backtest_qa_stretch import production_parameters
 
 IST = 'Asia/Kolkata'
@@ -34,7 +34,7 @@ def test_stock_with_too_many_missing_sessions_is_left_out(tmp_path):
         frame = pd.DataFrame(dict(open=100., high=100.5, low=99.5, close=100., volume=10.), index=index)
         for month, part in frame.groupby(index.strftime('%Y-%m')):
             part.to_parquet(folder/f'{month}.parquet')
-    job = lambda name: (tmp_path, name, tmp_path, start, '2023-03-31', sessions, config()[1], False, None)
+    job = lambda name: (tmp_path, name, tmp_path, start, '2023-03-31', sessions, config()[1], False, None, False)
     # Three gaps in 42 sessions also breach the 98% minute rule, so judge the session count on its own.
     assert prepare_symbol(job('GOOD'))['missing_sessions'] == 3
     bad = prepare_symbol(job('GAPS'))
@@ -81,3 +81,14 @@ def test_october_runs_repeat_the_saved_settings():
     assert OCTOBER['october_weekly'] == RUNS['october_settings']
     assert OCTOBER['october_monthly'] == {**RUNS['october_settings'], 'review': 'monthly'}
     assert not set(OCTOBER) & set(RUNS)
+
+
+def test_only_days_with_300_minutes_count_towards_the_one_year_high():
+    index = pd.DatetimeIndex([t for day, n in (('2026-08-03', 360), ('2026-08-04', 299), ('2026-08-05', 375))
+                              for t in pd.date_range(f'{day} 09:15', periods=n, freq='min', tz=IST)])
+    days = counted_days(pd.DataFrame(dict(open=1., high=2., low=.5, close=1., volume=1.), index=index))
+    assert [str(d.date()) for d in days.index] == ['2026-08-03', '2026-08-05']
+
+
+def test_paper_runs_use_only_known_options():
+    assert all(set(v) <= {*DEFAULTS, 'cash_only_threshold'} for v in PAPER.values())

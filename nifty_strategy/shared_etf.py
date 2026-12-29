@@ -1,5 +1,6 @@
 """Daily-proxy ETF events drawing from a single external portfolio cash ledger."""
 import math
+import random
 
 import pandas as pd
 
@@ -23,9 +24,16 @@ class SharedETF:
     def __init__(self, frames, scores, sessions, leverage=4., fee=.0012, slippage=.001, margin_fractions=None,
                  exposure_limits=None, broker=None, allocation_leverage=None, momentum_exit_enabled=True,
                  review_frequency='monthly', momentum_exit_period=40, cash_only_nav_threshold=None,
-                 mtf_eligible_only=False):
+                 mtf_eligible_only=False, entry_slippage=None, entry_order=None):
         self.frames, self.scores, self.sessions = frames, scores, sessions
         self.leverage, self.fee, self.slip = leverage, fee, slippage
+        self.entry_slip = slippage if entry_slippage is None else entry_slippage
+        # The first production queue ordered simultaneous ETF buys by symbol; paper trading uses rank since 29 Dec 2026.
+        self.entry_order = entry_order or ('symbol' if mtf_eligible_only else 'rank')
+        if self.entry_order not in ('symbol', 'rank') and not isinstance(self.entry_order, int):
+            raise ValueError('Invalid ETF entry order')
+        # A whole number shuffles each week's buys, to show how much of a result is the luck of the order.
+        self.order_rng = random.Random(self.entry_order) if isinstance(self.entry_order, int) else None
         self.momentum_exit_enabled = momentum_exit_enabled
         if not isinstance(momentum_exit_period, int) or momentum_exit_period < 2:
             raise ValueError('Invalid ETF exit SMA period')
@@ -128,9 +136,10 @@ class SharedETF:
             reserve += self.leverage*self.broker.reserved_margin()
         cash_change = 0.
         targets = self.pending['targets']
-        if self.mtf_eligible_only:
-            # The production signal queue orders simultaneous ETF buys by symbol.
+        if self.entry_order == 'symbol':
             targets = sorted(targets, key=lambda row: row['symbol'])
+        elif self.order_rng:
+            targets = self.order_rng.sample(targets, len(targets))
         for row in targets:
             symbol = row['symbol']
             if symbol in self.positions or not row['entry_gate']:
@@ -144,7 +153,7 @@ class SharedETF:
                 self.decisions.append(dict(date=str(date.date()), symbol=symbol, reason='missing_entry_quote'))
                 continue
             raw = float(self.frames[symbol].loc[date, 'open'])
-            price = raw*(1+self.slip)
+            price = raw*(1+self.entry_slip)
             if price > row['close']*1.02:
                 self.decisions.append(dict(date=str(date.date()), symbol=symbol, reason='entry_gap_collar'))
                 continue

@@ -159,3 +159,20 @@ def test_allocation_reference_is_independent_of_funding_ceiling():
     assert 333000 < cost <= 4*500000/6
     assert etf.leverage == 5
     assert etf.allocation_leverage == 4
+
+
+def test_entry_order_and_entry_slippage_are_optional():
+    def bought(**options):
+        dates = pd.bdate_range('2024-01-01', periods=50)
+        frame = pd.DataFrame({'open': 100., 'close': 100.}, index=dates)
+        etf = SharedETF({'A': frame, 'B': frame}, pd.DataFrame(), dates, mtf_eligible_only=True,
+                        margin_fractions={'A': .25, 'B': .25}, **options)
+        etf.pending = dict(targets=[target('B'), target('A')], signal=pd.Timestamp('2024-01-01'))
+        etf.entries(pd.Timestamp('2024-01-02 09:15', tz='Asia/Kolkata'), 500000., 0.)
+        return etf.positions
+    assert list(bought()) == ['A', 'B']
+    assert list(bought(entry_order='rank')) == ['B', 'A']
+    assert {tuple(bought(entry_order=seed)) for seed in range(8)} == {('A', 'B'), ('B', 'A')}
+    assert bought(entry_slippage=.005)['A']['quantity'] < bought()['A']['quantity']
+    with pytest.raises(ValueError):
+        bought(entry_order='size')

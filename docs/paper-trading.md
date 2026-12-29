@@ -59,7 +59,9 @@ This adds a login item that waits for each trading day, runs the command above, 
 
 ## What is realistic
 
-- Entries need a live quote within 30 seconds of the signal, like the live rules. Late signals are recorded as missed, with the reason.
+- Swing entries need a live quote within 30 seconds of the signal, like the live rules. Late signals are recorded as missed, with the reason.
+- ETF entries work from the 9:15 open until 10:00, the window in `etf-momentum-algo-execution-spec.md`. Each pick gets one simulated order for its full target (`4 x NAV / 6`), filled in parts as shares are offered. It never pays more than 0.5% above the first usable quote or 2% above the review close. Whatever is unfilled at 10:00 is dropped, listed in the report, and not topped up later.
+- The first run with this window upgrades the paper account's stored fill model, and records that in its journal. Older copies of the runner then refuse to open the account.
 - Fills use the quoted bid and ask, at most 10% of displayed depth, plus fees and margin interest.
 - MTF margin is the percentage returned by Rupeezy's calculator for each stock, reused for up to 30 minutes.
 

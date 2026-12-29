@@ -420,6 +420,13 @@ class PaperSession:
         for fill in result['fills']:
             order = orders[fill['intent_id']]
             self.log('fill', book.observed_at, **fill, **{k: order[k] for k in ('strategy', 'symbol', 'side', 'reason', 'position_id')})
+        for before in self.active:
+            if before['side'] != 'BUY' or before['strategy'] != 'etf':
+                continue
+            order = self.ledger._get('rt_orders', before['intent_id'])
+            if order['state'] == 'CANCELLED':
+                self.log('entry_unfinished', book.observed_at, intent_id=order['intent_id'], strategy='etf',
+                    symbol=order['symbol'], filled=order['filled'], quantity=order['quantity'])
         self._refresh()
 
     def on_clock(self, now):
@@ -506,10 +513,10 @@ class PaperSession:
     def _expire(self, now):
         expired = False
         for signal in self.waiting:
-            if signal['side'] != 'BUY' or now <= stamp(signal['executable_at'])+ENTRY_WINDOW:
+            if signal['side'] != 'BUY' or now <= self.runtime.entry_deadline(signal):
                 continue
             self.runtime._state(signal['signal_id'], 'EXPIRED_NO_POSTPONED_ENTRY')
-            reason = self.reasons.get(signal['signal_id']) or self.reasons.get(signal['symbol']) or 'No usable quote inside the 30-second entry window'
+            reason = self.reasons.get(signal['signal_id']) or self.reasons.get(signal['symbol']) or 'No usable quote inside the entry window'
             self.counts['missed_entries'] += 1
             self.log('missed_entry', now, signal_id=signal['signal_id'], strategy=signal['strategy'], symbol=signal['symbol'], reason=reason)
             expired = True
@@ -566,6 +573,7 @@ def daily_report(ledger, events, day):
     equity = [e for e in events if e['event'] == 'equity']
     scans = [e for e in events if e['event'] == 'scan']
     missed = [e for e in events if e['event'] == 'missed_entry']
+    unfinished = [e for e in events if e['event'] == 'entry_unfinished']
     signals = [e for e in events if e['event'] == 'signal']
     snapshot = ledger.snapshot()
     closing = equity[-1]['nav'] if equity else snapshot['nav']
@@ -589,7 +597,8 @@ def daily_report(ledger, events, day):
         +[f'| {p["symbol"]} | {p["strategy"]} | {p["quantity"]} | {rupees(float(p["average_price"]))} | {rupees(float(p["mark"]))} | {rupees((float(p["mark"])-float(p["average_price"]))*p["quantity"])} |'
             for p in snapshot['positions']] if snapshot['positions'] else ['None.'])
     lines += ['', '## Missed entries', '']
-    lines += [f'- {m["at"][11:19]} {m["symbol"]} ({m["strategy"]}): {m["reason"]}' for m in missed] or ['None.']
+    lines += [f'- {m["at"][11:19]} {m["symbol"]} ({m["strategy"]}): {m["reason"]}' for m in missed] or ([] if unfinished else ['None.'])
+    lines += [f'- {e["at"][11:19]} {e["symbol"]} ({e["strategy"]}): bought {e["filled"]:,} of {e["quantity"]:,}; too little was offered at the limit price in time' for e in unfinished]
     lines += ['', '## Data health', '', f'- Scans completed: {len(scans)} of 25 in a full session']
     if scans:
         latest = scans[-1]

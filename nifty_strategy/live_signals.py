@@ -218,8 +218,8 @@ class LiveSignalEngine:
             p['next_monthly_peak'] = peak
         held = {p['symbol'] for p in positions}
         exited = {r['symbol'] for r in output}
-        for row in targets:
+        for rank, row in enumerate(targets, 1):
             if row['entry_gate'] and row['symbol'] not in held and row['symbol'] not in exited:
                 output.append(decision('etf',row['symbol'],'BUY','weekly_rotation',close_time,self.calendar,
-                    signal_close=row['close'],median_volume=row['median_volume'],support=None))
+                    rank=rank,signal_close=row['close'],median_volume=row['median_volume'],support=None))
         return sorted(output,key=lambda r:(r['side']=='BUY',r['symbol']))

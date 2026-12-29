@@ -7,7 +7,7 @@ import math
 import pandas as pd
 
 from .execution import decimal
-from .etf_rotation import Quote, execution_child
+from .etf_rotation import Quote, entry_ceiling, execution_child
 from .live_signals import stamp
 from .production import OrderIntent, swing_quantity
 
@@ -47,15 +47,23 @@ class BookQuote:
 
 class TradingRuntime:
     def __init__(self, ledger, engine, instruments, margin_estimator, risk_guard=None, *,
-                 allow_missing_price_bands=False):
+                 allow_missing_price_bands=False, etf_entry_minutes=None, mark_age_seconds=2):
         self.ledger, self.engine, self.instruments, self.margin_estimator = ledger,engine,instruments,margin_estimator
         self.quotes = {}
+        # Paper only: keep each ETF entry working after the open, as one order for its full target.
+        self.etf_entry_window = None if etf_entry_minutes is None else pd.Timedelta(minutes=etf_entry_minutes)
+        self.mark_age_seconds = mark_age_seconds
+        self.first_mids = {}
         self.errors = []
         self.risk_guard = risk_guard
         # Paper only: without broker circuit limits, orders must stay inside the bid/ask.
         self.allow_missing_price_bands = allow_missing_price_bands
         self.ledger.db.execute('CREATE TABLE IF NOT EXISTS rt_signals (id TEXT PRIMARY KEY,payload TEXT NOT NULL,state TEXT NOT NULL)')
         self.ledger.db.commit()
+
+    def entry_deadline(self, signal):
+        window = self.etf_entry_window if signal['strategy']=='etf' else None
+        return stamp(signal['executable_at'])+(window or pd.Timedelta(seconds=30))
 
     def queue(self, signal):
         payload = json.dumps(signal,sort_keys=True,allow_nan=False)
@@ -117,7 +125,7 @@ class TradingRuntime:
                         self.queue(decision('swing',p['symbol'],'SELL',reason,quote.observed_at,self.engine.calendar,position_id=p['id']))
         eligible = [s for s in self.pending_signals() if s['state']=='WAITING' and stamp(s['executable_at'])<=stamp(quote.observed_at)]
         created = []
-        for signal in sorted(eligible,key=lambda s:(s['side']=='BUY',s['strategy']=='swing',s['symbol'])):
+        for signal in sorted(eligible,key=lambda s:(s['side']=='BUY',s['strategy']=='swing',s.get('rank',0),s['symbol'])):
             candidate_quote = self.quotes.get(signal['symbol'])
             if candidate_quote is None:
                 continue
@@ -138,7 +146,7 @@ class TradingRuntime:
             self._state(signal['signal_id'],'RESERVED_PAPER_INTENT' if previous['state']!='UNKNOWN' else 'ORDER_UNKNOWN_RECONCILE')
             return None
         now = stamp(quote.observed_at)
-        if signal['side']=='BUY' and now>stamp(signal['executable_at'])+pd.Timedelta(seconds=30):
+        if signal['side']=='BUY' and now>self.entry_deadline(signal):
             self._state(signal['signal_id'],'EXPIRED_NO_POSTPONED_ENTRY')
             return None
         position = next((p for p in self.ledger.positions() if p['id']==signal.get('position_id')),None)
@@ -163,13 +171,22 @@ class TradingRuntime:
                 or any(o['side']=='SELL' and o['state'] in {'PAPER_PENDING','PARTIAL','UNKNOWN'} for o in self.ledger.orders())):
             raise ValueError('Scheduled/pending exits have priority over new entries')
         # All held marks must be current before NAV can fund an additional entry.
-        if signal['side']=='BUY' and any(not 0 <= (now-stamp(p['mark_at'])).total_seconds() <= 2 for p in self.ledger.positions()):
+        if signal['side']=='BUY' and any(not 0 <= (now-stamp(p['mark_at'])).total_seconds() <= self.mark_age_seconds for p in self.ledger.positions()):
             raise ValueError('Held-position marks not current for entry NAV')
         mid = (quote.bid+quote.ask)/2
         stop = quote.ask*.94 if signal['strategy']=='swing' else None
         fee_reserve = float(spec.get('fee_reserve_inr',0))
         if fee_reserve<=0:
             raise ValueError('Explicit transaction-cost reserve required')
+        worked = signal['side']=='BUY' and signal['strategy']=='etf' and self.etf_entry_window is not None
+        buy_price = quote.ask
+        if worked:
+            first = self.first_mids.get(signal['signal_id'],mid)
+            buy_price = float(entry_ceiling(Quote(quote.bid,quote.ask,quote.validate(allow_missing_price_bands=self.allow_missing_price_bands),
+                quote.ask_quantity,quote.cumulative_volume),first,signal['signal_close'],spec['tick_inr']))
+            self.first_mids[signal['signal_id']] = first
+            if quote.band_high is not None:
+                buy_price = min(buy_price,quote.band_high)
         margin_fraction, product = 1., position['product'] if position else 'MTF'
         if signal['side']=='BUY':
             if signal['strategy']=='etf':
@@ -188,8 +205,10 @@ class TradingRuntime:
                     margin_fraction=margin_fraction,entry_price=quote.ask,stop_price=stop,
                     existing_stop_risk=snapshot['planned_swing_risk'],virtual_capital=self.ledger.config['virtual_capital'],cost_reserve=fee_reserve)
             else:
+                # A worked order fills in parts, so one more reserve covers fees charged on the first part.
+                kept = fee_reserve*(2 if worked else 1)
                 quantity = math.floor(min(float(funding['target_notional'])-fee_reserve,
-                    max(0,snapshot['available_contribution']-fee_reserve)/margin_fraction)/quote.ask)
+                    max(0,snapshot['available_contribution']-kept)/margin_fraction)/buy_price)
             quantity = min(quantity,math.floor(signal['median_volume']*.01))
         else:
             quantity = position['quantity']
@@ -199,9 +218,14 @@ class TradingRuntime:
         low, high = (quote.bid,quote.ask) if quote.band_low is None else (quote.band_low,quote.band_high)
         book = Quote(quote.bid,quote.ask,age,quote.ask_quantity if signal['side']=='BUY' else quote.bid_quantity,
             quote.cumulative_volume)
-        price,quantity = execution_child(signal['side'].lower(),book,mid,signal.get('signal_close',mid),
-            spec['tick_inr'],spec['lot_size'],quantity,entry_volume_cap=quantity if signal['side']=='BUY' else None,
-            band_low=low,band_high=high)
+        if worked:
+            price,quantity = buy_price,quantity//spec['lot_size']*spec['lot_size']
+            if quantity<1:
+                raise ValueError('No executable quantity after shared-risk/funding/liquidity limits')
+        else:
+            price,quantity = execution_child(signal['side'].lower(),book,mid,signal.get('signal_close',mid),
+                spec['tick_inr'],spec['lot_size'],quantity,entry_volume_cap=quantity if signal['side']=='BUY' else None,
+                band_low=low,band_high=high)
         if signal['side']=='BUY':
             exact = self.margin_estimator(signal['symbol'],product,quantity,float(price),quote.observed_at)
             if exact.get('verified') is not True or not 0 <= (now-stamp(exact['as_of'])).total_seconds()<=2:

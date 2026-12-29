@@ -1,0 +1,26 @@
+[
+ {
+  "id": "monday-buy-open",
+  "label": "MONDAY 2 PM BUYING: ETF buys at 0.1% above the 2 PM average, 3 Jan 2022-13 Nov 2026, Rs 1 lakh",
+  "path": "out/at14_buy_open_rank",
+  "notice": "A test, not in use. The weekly ranking uses prices known at 2 PM on the review day. ETFs that left the top six are sold and new ones bought in the 15 minutes after it. Everything else is as paper trading now. The SMA40 exit and the stops still wait for the close and sell the next morning. Fills are the average traded price of 14:00 to 14:14, plus 0.1% on buys. Only the period covered by one-minute ETF prices. ETFs are bought in rank order. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "monday-buy-dear",
+  "label": "MONDAY 2 PM BUYING: ETF buys at 0.5% above the 2 PM average, 3 Jan 2022-13 Nov 2026, Rs 1 lakh",
+  "path": "out/at14_buy_dear_rank",
+  "notice": "A test, not in use. The weekly ranking uses prices known at 2 PM on the review day. ETFs that left the top six are sold and new ones bought in the 15 minutes after it. Everything else is as paper trading now. The SMA40 exit and the stops still wait for the close and sell the next morning. Fills are the average traded price of 14:00 to 14:14, plus 0.5% on buys. Only the period covered by one-minute ETF prices. ETFs are bought in rank order. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "monday-skip-open",
+  "label": "MONDAY 2 PM BUYING, and skip ETFs already due to be sold: ETF buys at 0.1% above the 2 PM average, 3 Jan 2022-13 Nov 2026, Rs 1 lakh",
+  "path": "out/at14_skip_open_rank",
+  "notice": "A test, not in use. As Monday 2 PM buying, but an ETF already due for the SMA40 exit at 2 PM is not bought and its place stays empty. The SMA40 exit and the stops still wait for the close and sell the next morning. Fills are the average traded price of 14:00 to 14:14, plus 0.1% on buys. Only the period covered by one-minute ETF prices. ETFs are bought in rank order. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "monday-skip-dear",
+  "label": "MONDAY 2 PM BUYING, and skip ETFs already due to be sold: ETF buys at 0.5% above the 2 PM average, 3 Jan 2022-13 Nov 2026, Rs 1 lakh",
+  "path": "out/at14_skip_dear_rank",
+  "notice": "A test, not in use. As Monday 2 PM buying, but an ETF already due for the SMA40 exit at 2 PM is not bought and its place stays empty. The SMA40 exit and the stops still wait for the close and sell the next morning. Fills are the average traded price of 14:00 to 14:14, plus 0.5% on buys. Only the period covered by one-minute ETF prices. ETFs are bought in rank order. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ }
+]

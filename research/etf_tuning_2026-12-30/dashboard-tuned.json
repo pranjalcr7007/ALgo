@@ -1,0 +1,50 @@
+[
+ {
+  "id": "tuned-cash-open",
+  "label": "TWEAKED, NO BORROWING: ETF buys at 0.1% above the 2 PM average, 3 Jan 2022-13 Nov 2026, Rs 1 lakh",
+  "path": "out/tuned_cash_open_rank",
+  "notice": "A test, not in use. Four buying orders gave Rs 2.87 to 3.29 lakh, or Rs 2.33 to 2.65 lakh after subtracting one MONQ50 trade that rode a price spike in September 2026; this is the rank order. Stocks and ETFs are bought with own money only. Ranked and bought on Monday at 2 PM, skipping ETFs already due to be sold, and sold after two closes below the 100-day average. Chosen from 182 versions, so expect weaker results in future. Never sells for a margin shortfall; a real broker could force sales."
+ },
+ {
+  "id": "tuned-cash-dear",
+  "label": "TWEAKED, NO BORROWING: ETF buys at 0.5% above the 2 PM average, 3 Jan 2022-13 Nov 2026, Rs 1 lakh",
+  "path": "out/tuned_cash_dear_rank",
+  "notice": "A test, not in use. Four buying orders gave Rs 2.57 to 2.79 lakh, or Rs 2.07 to 2.23 lakh after subtracting one MONQ50 trade that rode a price spike in September 2026; this is the rank order. Stocks and ETFs are bought with own money only. Ranked and bought on Monday at 2 PM, skipping ETFs already due to be sold, and sold after two closes below the 100-day average. Chosen from 182 versions, so expect weaker results in future. Never sells for a margin shortfall; a real broker could force sales."
+ },
+ {
+  "id": "tuned-2x-open",
+  "label": "TWEAKED, BORROWING UP TO 2X FOR ETFS: ETF buys at 0.1% above the 2 PM average, 3 Jan 2022-13 Nov 2026, Rs 1 lakh",
+  "path": "out/tuned_2x_open_rank",
+  "notice": "A test, not in use. Four buying orders gave Rs 4.16 to 5.48 lakh, or Rs 3.13 to 4.15 lakh after subtracting one MONQ50 trade that rode a price spike in September 2026; this is the rank order. ETFs together aim for up to 2 times the account, idle cash is used before borrowing, and ETFs 25% above their size are cut back weekly. Swing trades use margin as now. Ranked and bought on Monday at 2 PM, skipping ETFs already due to be sold, and sold after two closes below the 100-day average. Chosen from 182 versions, so expect weaker results in future. Never sells for a margin shortfall; a real broker could force sales."
+ },
+ {
+  "id": "tuned-2x-dear",
+  "label": "TWEAKED, BORROWING UP TO 2X FOR ETFS: ETF buys at 0.5% above the 2 PM average, 3 Jan 2022-13 Nov 2026, Rs 1 lakh",
+  "path": "out/tuned_2x_dear_rank",
+  "notice": "A test, not in use. Four buying orders gave Rs 3.54 to 4.14 lakh, or Rs 2.65 to 3.10 lakh after subtracting one MONQ50 trade that rode a price spike in September 2026; this is the rank order. ETFs together aim for up to 2 times the account, idle cash is used before borrowing, and ETFs 25% above their size are cut back weekly. Swing trades use margin as now. Ranked and bought on Monday at 2 PM, skipping ETFs already due to be sold, and sold after two closes below the 100-day average. Chosen from 182 versions, so expect weaker results in future. Never sells for a margin shortfall; a real broker could force sales."
+ },
+ {
+  "id": "tuned-3x-open",
+  "label": "TWEAKED, BORROWING UP TO 3X FOR ETFS: ETF buys at 0.1% above the 2 PM average, 3 Jan 2022-13 Nov 2026, Rs 1 lakh",
+  "path": "out/tuned_3x_open_rank",
+  "notice": "A test, not in use. Four buying orders gave Rs 6.26 to 7.22 lakh, or Rs 4.83 to 5.79 lakh after subtracting one MONQ50 trade that rode a price spike in September 2026; this is the rank order. ETFs together aim for up to 3 times the account, idle cash is used before borrowing, and ETFs 25% above their size are cut back weekly. Swing trades use margin as now. Ranked and bought on Monday at 2 PM, skipping ETFs already due to be sold, and sold after two closes below the 100-day average. Chosen from 182 versions, so expect weaker results in future. Never sells for a margin shortfall; a real broker could force sales."
+ },
+ {
+  "id": "tuned-3x-dear",
+  "label": "TWEAKED, BORROWING UP TO 3X FOR ETFS: ETF buys at 0.5% above the 2 PM average, 3 Jan 2022-13 Nov 2026, Rs 1 lakh",
+  "path": "out/tuned_3x_dear_rank",
+  "notice": "A test, not in use. Four buying orders gave Rs 4.88 to 5.74 lakh, or Rs 3.45 to 4.31 lakh after subtracting one MONQ50 trade that rode a price spike in September 2026; this is the rank order. ETFs together aim for up to 3 times the account, idle cash is used before borrowing, and ETFs 25% above their size are cut back weekly. Swing trades use margin as now. Ranked and bought on Monday at 2 PM, skipping ETFs already due to be sold, and sold after two closes below the 100-day average. Chosen from 182 versions, so expect weaker results in future. Never sells for a margin shortfall; a real broker could force sales."
+ },
+ {
+  "id": "tuned-4x-open",
+  "label": "TWEAKED, BORROWING UP TO 4X FOR ETFS: ETF buys at 0.1% above the 2 PM average, 3 Jan 2022-13 Nov 2026, Rs 1 lakh",
+  "path": "out/tuned_4x_open_rank",
+  "notice": "A test, not in use. Four buying orders gave Rs 7.03 to 8.71 lakh, or Rs 5.60 to 7.27 lakh after subtracting one MONQ50 trade that rode a price spike in September 2026; this is the rank order. ETFs together aim for up to 4 times the account, idle cash is used before borrowing, and ETFs 25% above their size are cut back weekly. Swing trades use margin as now. Ranked and bought on Monday at 2 PM, skipping ETFs already due to be sold, and sold after two closes below the 100-day average. Chosen from 182 versions, so expect weaker results in future. Never sells for a margin shortfall; a real broker could force sales."
+ },
+ {
+  "id": "tuned-4x-dear",
+  "label": "TWEAKED, BORROWING UP TO 4X FOR ETFS: ETF buys at 0.5% above the 2 PM average, 3 Jan 2022-13 Nov 2026, Rs 1 lakh",
+  "path": "out/tuned_4x_dear_rank",
+  "notice": "A test, not in use. Four buying orders gave Rs 4.99 to 6.20 lakh, or Rs 3.56 to 4.77 lakh after subtracting one MONQ50 trade that rode a price spike in September 2026; this is the rank order. ETFs together aim for up to 4 times the account, idle cash is used before borrowing, and ETFs 25% above their size are cut back weekly. Swing trades use margin as now. Ranked and bought on Monday at 2 PM, skipping ETFs already due to be sold, and sold after two closes below the 100-day average. Chosen from 182 versions, so expect weaker results in future. Never sells for a margin shortfall; a real broker could force sales."
+ }
+]

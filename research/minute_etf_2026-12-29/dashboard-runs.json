@@ -1,0 +1,64 @@
+[
+ {
+  "id": "minute-buy-open",
+  "label": "PAPER TRADING NOW: ETF buys at 0.1% above the morning average, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/minute_buy_open_rank",
+  "notice": "The strategy as paper trading runs it now: quarterly results check on, 15% and 20% ETF stops checked at every daily close. ETF orders fill at the average traded price of 9:15 to 9:59, plus 0.1% on buys. About 17% of ETF trades, mostly April to December 2021 and after 13 November 2026, have no minute prices and use estimated opening prices. ETFs are bought in rank order; other orders give different results. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales.",
+  "preselect": true
+ },
+ {
+  "id": "minute-buy-dear",
+  "label": "PAPER TRADING NOW, DEAR BUYS: ETF buys at 0.5% above the morning average, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/minute_buy_dear_rank",
+  "notice": "The strategy as paper trading runs it now: quarterly results check on, 15% and 20% ETF stops checked at every daily close. ETF orders fill at the average traded price of 9:15 to 9:59, plus 0.5% on buys. About 17% of ETF trades, mostly April to December 2021 and after 13 November 2026, have no minute prices and use estimated opening prices. ETFs are bought in rank order; other orders give different results. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales.",
+  "preselect": true
+ },
+ {
+  "id": "minute-skip-open",
+  "label": "Skip ETFs already due to be sold: ETF buys at 0.1% above the morning average, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/minute_skip_open_rank",
+  "notice": "A proposed change, not in use. As paper trading now, but an ETF already due for the SMA40 exit is not bought and its place stays empty. ETF orders fill at the average traded price of 9:15 to 9:59, plus 0.1% on buys. About 17% of ETF trades, mostly April to December 2021 and after 13 November 2026, have no minute prices and use estimated opening prices. ETFs are bought in rank order; other orders give different results. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "minute-skip-dear",
+  "label": "Skip ETFs already due to be sold, DEAR BUYS: ETF buys at 0.5% above the morning average, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/minute_skip_dear_rank",
+  "notice": "A proposed change, not in use. As paper trading now, but an ETF already due for the SMA40 exit is not bought and its place stays empty. ETF orders fill at the average traded price of 9:15 to 9:59, plus 0.5% on buys. About 17% of ETF trades, mostly April to December 2021 and after 13 November 2026, have no minute prices and use estimated opening prices. ETFs are bought in rank order; other orders give different results. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "minute-next-open",
+  "label": "Buy the next-ranked ETF instead: ETF buys at 0.1% above the morning average, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/minute_next_open_rank",
+  "notice": "A proposed change, not in use. As paper trading now, but an ETF already due for the SMA40 exit is replaced by the next-ranked one. ETF orders fill at the average traded price of 9:15 to 9:59, plus 0.1% on buys. About 17% of ETF trades, mostly April to December 2021 and after 13 November 2026, have no minute prices and use estimated opening prices. ETFs are bought in rank order; other orders give different results. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "minute-next-dear",
+  "label": "Buy the next-ranked ETF instead, DEAR BUYS: ETF buys at 0.5% above the morning average, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/minute_next_dear_rank",
+  "notice": "A proposed change, not in use. As paper trading now, but an ETF already due for the SMA40 exit is replaced by the next-ranked one. ETF orders fill at the average traded price of 9:15 to 9:59, plus 0.5% on buys. About 17% of ETF trades, mostly April to December 2021 and after 13 November 2026, have no minute prices and use estimated opening prices. ETFs are bought in rank order; other orders give different results. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "minute-now-open",
+  "label": "Old rule, ETF stops checked monthly: ETF buys at 0.1% above the morning average, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/minute_now_open_rank",
+  "notice": "The rules used until the evening of 29 December 2026: ETF stops checked on the first session of each month. ETF orders fill at the average traded price of 9:15 to 9:59, plus 0.1% on buys. About 17% of ETF trades, mostly April to December 2021 and after 13 November 2026, have no minute prices and use estimated opening prices. ETFs are bought in rank order; other orders give different results. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "minute-now-dear",
+  "label": "Old rule, ETF stops checked monthly, DEAR BUYS: ETF buys at 0.5% above the morning average, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "out/minute_now_dear_rank",
+  "notice": "The rules used until the evening of 29 December 2026: ETF stops checked on the first session of each month. ETF orders fill at the average traded price of 9:15 to 9:59, plus 0.5% on buys. About 17% of ETF trades, mostly April to December 2021 and after 13 November 2026, have no minute prices and use estimated opening prices. ETFs are bought in rank order; other orders give different results. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "minute-covered-buy-open",
+  "label": "PAPER TRADING NOW: ETF buys at 0.1% above the morning average, 3 Jan 2022-13 Nov 2026, Rs 1 lakh",
+  "path": "covered/minute_buy_open_rank",
+  "notice": "The strategy as paper trading runs it now: quarterly results check on, 15% and 20% ETF stops checked at every daily close. ETF orders fill at the average traded price of 9:15 to 9:59, plus 0.1% on buys. Only the period covered by one-minute ETF prices. ETFs are bought in rank order; other orders give different results. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ },
+ {
+  "id": "minute-covered-buy-dear",
+  "label": "PAPER TRADING NOW, DEAR BUYS: ETF buys at 0.5% above the morning average, 3 Jan 2022-13 Nov 2026, Rs 1 lakh",
+  "path": "covered/minute_buy_dear_rank",
+  "notice": "The strategy as paper trading runs it now: quarterly results check on, 15% and 20% ETF stops checked at every daily close. ETF orders fill at the average traded price of 9:15 to 9:59, plus 0.5% on buys. Only the period covered by one-minute ETF prices. ETFs are bought in rank order; other orders give different results. Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales."
+ }
+]

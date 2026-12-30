@@ -86,7 +86,8 @@ def simulate_sr(streams, books, cfg, settings, policy, progress=None, mtf=None, 
                    for s, p in positions.items()) if swing_margins is not None else 0.
 
     def funding_breach():
-        return equity() <= 0 or margin_used() > equity()
+        # 1 sells as soon as initial margin is short; 0 never sells for margin while equity is positive.
+        return equity() <= 0 or margin_used()*mtf.get('forced_sale_level', 1.) > equity()
 
     def log(symbol, stamp, event, **details):
         audit.append({"symbol": symbol, "timestamp": stamp, "event": event, **details})
@@ -275,6 +276,9 @@ def simulate_sr(streams, books, cfg, settings, policy, progress=None, mtf=None, 
 
         if shared and shared.is_open(stamp):
             cash += shared.entries(stamp, equity(), equity()-cash, swing_extra_margin())
+        if shared and getattr(shared, 'intraday', None) and shared.is_intraday_review(stamp):
+            cash += shared.intraday_review(stamp)
+            cash += shared.entries(stamp, equity(), equity()-cash, swing_extra_margin())
         entry_batch = sorted(batch, key=lambda item: (-(item[1][12] if np.isfinite(item[1][12]) else -np.inf), item[0])) if momentum else batch
         for symbol, r, _ in entry_batch:
             if not r[6]:
@@ -413,6 +417,8 @@ def simulate_sr(streams, books, cfg, settings, policy, progress=None, mtf=None, 
                     p['pending_stop'] = max(p['stop'], p['entry_price']*(1+fees)/((1-fees)*(1-slip)))
             marks[symbol] = r[4]
         if shared and shared.is_close(stamp):
+            if hasattr(shared, 'intraday_stops'):
+                cash += shared.intraday_stops(stamp)
             shared.mark(stamp, 'close')
             available = {s: r for s, r, _ in batch}
             while (positions or shared.positions) and funding_breach():

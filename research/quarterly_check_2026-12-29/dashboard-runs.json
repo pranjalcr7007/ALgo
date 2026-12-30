@@ -1,0 +1,53 @@
+[
+ {
+  "id": "check-full",
+  "label": "Swing + ETFs, quarterly check on, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "check/full",
+  "notice": "Sells holdings as soon as margin runs short, as the original backtest script does. The quarterly check is on: a stock is bought only if quarterly sales and profit grew from a year earlier, the last four quarters were profitable and the price is 15-40% below its one-year high. Stocks without enough results pass.",
+  "preselect": true
+ },
+ {
+  "id": "check-swing",
+  "label": "Swing alone, quarterly check on, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "check/swing_only",
+  "notice": "Sells holdings as soon as margin runs short, as the original backtest script does. The quarterly check is on: a stock is bought only if quarterly sales and profit grew from a year earlier, the last four quarters were profitable and the price is 15-40% below its one-year high. Stocks without enough results pass."
+ },
+ {
+  "id": "check-full-paper",
+  "label": "Swing + ETFs, quarterly check on, paper trading margin rule, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "check/full_paper",
+  "notice": "Never sells for a margin shortfall, which is how paper trading behaves now. A real broker could force sales. The quarterly check is on: a stock is bought only if quarterly sales and profit grew from a year earlier, the last four quarters were profitable and the price is 15-40% below its one-year high. Stocks without enough results pass.",
+  "preselect": true
+ },
+ {
+  "id": "check-full-no-margin",
+  "label": "Swing + ETFs, quarterly check on, no margin, Apr 2021-28 Dec 2026, Rs 1 lakh",
+  "path": "check/full_no_margin",
+  "notice": "Buys only with cash. No borrowing and no interest. The quarterly check is on: a stock is bought only if quarterly sales and profit grew from a year earlier, the last four quarters were profitable and the price is 15-40% below its one-year high. Stocks without enough results pass.",
+  "preselect": true
+ },
+ {
+  "id": "check-october-2021",
+  "label": "October settings, quarterly check on, Apr 2021-28 Dec 2026, Rs 5 lakh",
+  "path": "check/october_settings",
+  "notice": "Sells holdings as soon as margin runs short, as the original backtest script does. The quarterly check is on: a stock is bought only if quarterly sales and profit grew from a year earlier, the last four quarters were profitable and the price is 15-40% below its one-year high. Stocks without enough results pass."
+ },
+ {
+  "id": "rerun-uniform",
+  "label": "RERUN of +873%: same 4x margin, monthly ETF review, May 2023-Aug 2026, Rs 5 lakh",
+  "path": "oct-v3/october_uniform",
+  "notice": "October 2026 rules and dates rerun on rebuilt prices and quarterly results. Reported in October: +873%. Assumes 4x margin on everything at 14%, which is not a real broker offer."
+ },
+ {
+  "id": "rerun-monthly",
+  "label": "RERUN of +625%: Rupeezy costs, monthly ETF review, May 2023-Aug 2026, Rs 5 lakh",
+  "path": "oct-v3/october_monthly",
+  "notice": "October 2026 rules and dates rerun on rebuilt prices and quarterly results. Reported in October: +625%."
+ },
+ {
+  "id": "rerun-weekly",
+  "label": "RERUN of +751%: Rupeezy costs, weekly ETF review, May 2023-Aug 2026, Rs 5 lakh",
+  "path": "oct-v3/october_weekly",
+  "notice": "October 2026 rules and dates rerun on rebuilt prices and quarterly results. Reported in October: +751%."
+ }
+]

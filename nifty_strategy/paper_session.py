@@ -420,6 +420,7 @@ class PaperSession:
         for fill in result['fills']:
             order = orders[fill['intent_id']]
             self.log('fill', book.observed_at, **fill, **{k: order[k] for k in ('strategy', 'symbol', 'side', 'reason', 'position_id')})
+        self._unfinished(book.observed_at)
         self._refresh()
 
     def on_clock(self, now):
@@ -503,13 +504,30 @@ class PaperSession:
             if signal:
                 self.queue(signal, now)
 
+    def _unfinished(self, now):
+        for before in self.active:
+            if before['side'] != 'BUY' or before['strategy'] != 'etf':
+                continue
+            order = self.ledger._get('rt_orders', before['intent_id'])
+            if order['state'] == 'CANCELLED':
+                self.log('entry_unfinished', now, intent_id=order['intent_id'], strategy='etf',
+                    symbol=order['symbol'], filled=order['filled'], quantity=order['quantity'])
+
     def _expire(self, now):
         expired = False
+        for order in self.active:
+            # At the close no further quote may arrive to end the order and free its cash.
+            if (order['side'] == 'BUY' and order['strategy'] == 'etf' and order['state'] in {'PAPER_PENDING', 'PARTIAL'}
+                    and self.runtime.etf_entry_window is not None and self.broker._expired(order, now)):
+                self.ledger.set_order_state(order['intent_id'], 'CANCELLED', confirmed_filled=order['filled'])
+                expired = True
+        if expired:
+            self._unfinished(now)
         for signal in self.waiting:
-            if signal['side'] != 'BUY' or now <= stamp(signal['executable_at'])+ENTRY_WINDOW:
+            if signal['side'] != 'BUY' or now <= self.runtime.entry_deadline(signal):
                 continue
             self.runtime._state(signal['signal_id'], 'EXPIRED_NO_POSTPONED_ENTRY')
-            reason = self.reasons.get(signal['signal_id']) or self.reasons.get(signal['symbol']) or 'No usable quote inside the 30-second entry window'
+            reason = self.reasons.get(signal['signal_id']) or self.reasons.get(signal['symbol']) or 'No usable quote inside the entry window'
             self.counts['missed_entries'] += 1
             self.log('missed_entry', now, signal_id=signal['signal_id'], strategy=signal['strategy'], symbol=signal['symbol'], reason=reason)
             expired = True
@@ -565,7 +583,10 @@ def daily_report(ledger, events, day):
     fills = [e for e in events if e['event'] == 'fill']
     equity = [e for e in events if e['event'] == 'equity']
     scans = [e for e in events if e['event'] == 'scan']
-    missed = [e for e in events if e['event'] == 'missed_entry']
+    # A pick put back in the queue counts as missed only if it was missed again afterwards.
+    reopened = {e['signal_id']: e['at'] for e in events if e['event'] == 'entry_reopened'}
+    missed = [e for e in events if e['event'] == 'missed_entry' and e['at'] > reopened.get(e.get('signal_id'), '')]
+    unfinished = [e for e in events if e['event'] == 'entry_unfinished']
     signals = [e for e in events if e['event'] == 'signal']
     snapshot = ledger.snapshot()
     closing = equity[-1]['nav'] if equity else snapshot['nav']
@@ -589,14 +610,16 @@ def daily_report(ledger, events, day):
         +[f'| {p["symbol"]} | {p["strategy"]} | {p["quantity"]} | {rupees(float(p["average_price"]))} | {rupees(float(p["mark"]))} | {rupees((float(p["mark"])-float(p["average_price"]))*p["quantity"])} |'
             for p in snapshot['positions']] if snapshot['positions'] else ['None.'])
     lines += ['', '## Missed entries', '']
-    lines += [f'- {m["at"][11:19]} {m["symbol"]} ({m["strategy"]}): {m["reason"]}' for m in missed] or ['None.']
+    lines += [f'- {m["at"][11:19]} {m["symbol"]} ({m["strategy"]}): {m["reason"]}' for m in missed] or ([] if unfinished else ['None.'])
+    lines += [f'- {e["at"][11:19]} {e["symbol"]} ({e["strategy"]}): bought {e["filled"]:,} of {e["quantity"]:,}; too little was offered at the limit price in time' for e in unfinished]
     lines += ['', '## Data health', '', f'- Scans completed: {len(scans)} of 25 in a full session']
     if scans:
         latest = scans[-1]
         lines += [f'- Stocks checked in the last scan: {latest["checked"]}',
             f'- Skipped for missing history: {sum(latest["skipped"].values())}',
             f'- Slowest scan: {summary["slowest_scan_seconds"]:.1f} seconds']
-    if any(e['event'] == 'session_started' and e.get('quarterly_check') is False for e in events):
+    starts = [e for e in events if e['event'] == 'session_started']
+    if starts and starts[-1].get('quarterly_check') is False:
         lines += ['- Quarterly results check: off, because the results file is missing. Stocks it would block can be bought.']
     lines += ['', "Today's candles come from sampled live quotes, so some signals can differ from official candles.", '']
     return summary, '\n'.join(lines)

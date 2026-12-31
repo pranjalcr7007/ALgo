@@ -267,9 +267,11 @@ class TickSink:
                 if isinstance(update, (int, float)) and math.isfinite(update) and update > 0:
                     self.source_age_s.append(wall / 1e9 - update)
                 self.seen.add(key)
+                # Copy first: the writer thread changes the row as soon as it is queued.
+                observed = {k:v for k,v in row.items() if k!='enqueue_perf_ns'}
                 self.queue.put_nowait(row)
                 if self.observer is not None:
-                    self.observer({k:v for k,v in row.items() if k!='enqueue_perf_ns'})
+                    self.observer(observed)
             except queue.Full:
                 self.counts['dropped'] += 1
                 self.error = 'queue_overflow'

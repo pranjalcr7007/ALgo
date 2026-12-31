@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import webbrowser
 
 ROOT = Path(__file__).resolve().parents[1]
+PORT = 8766
 sys.path.insert(0, str(ROOT))
 from nifty_strategy.rupeezy_readonly import BrokerCheckError, RupeezyReadOnly, load_settings
 
@@ -34,7 +35,7 @@ def wait_for_callback(server, seconds):
             self.send_response(200 if good else 404)
             self.send_header('Content-Type', 'text/plain; charset=utf-8')
             self.end_headers()
-            self.wfile.write(b'Login received. Go back to Terminal.' if good else b'Not found')
+            self.wfile.write(b'Login received. You can close this page.' if good else b'Not found')
 
         def log_message(self, *_):
             pass  # The default log would print the login code.
@@ -74,6 +75,42 @@ def key_details(settings, new_key=False, application_id=None):
     return app, secret
 
 
+def login_url(app):
+    return 'https://flow.rupeezy.in?' + urlencode({'applicationId': app})
+
+
+def finish_login(folder, app, secret, callback):
+    """Exchange the one-time code for a session and save it. Raises BrokerCheckError if refused."""
+    settings = folder / 'login.local.json'
+    save_settings(settings, app, secret, f'http://127.0.0.1:{PORT}' + callback)
+    app, secret, auth = load_settings(settings)
+    client = RupeezyReadOnly(secret)
+    try:
+        client.authenticate(app, auth)
+        client.save_session(folder / 'session.local.json')
+    finally:
+        client.close()
+
+
+def modified(path):
+    return path.stat().st_mtime_ns if path.exists() else None
+
+
+def wait_for_service(folder, app, seconds=300):
+    """The 24/7 service already listens for the login: open the page and let it finish."""
+    session = folder / 'session.local.json'
+    before, deadline = modified(session), time.monotonic() + seconds
+    print('The paper trading service is already waiting for this login. Opening the Rupeezy page.')
+    webbrowser.open(login_url(app))
+    while time.monotonic() < deadline:
+        if modified(session) != before:
+            print('Connected. The service saved the session on this Mac.')
+            return 0
+        time.sleep(1)
+    print('No login arrived within 5 minutes. Please try again.')
+    return 2
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--new-key', action='store_true', help='Replace the saved application ID and API secret')
@@ -86,28 +123,28 @@ def main():
     app, secret = key_details(settings, args.new_key, args.application_id)
     if not app or not secret:
         parser.error('The application ID and API secret are required')
-    with HTTPServer(('127.0.0.1', 8766), BaseHTTPRequestHandler) as server:
-        login = 'https://flow.rupeezy.in?' + urlencode({'applicationId': app})
+    try:
+        server = HTTPServer(('127.0.0.1', PORT), BaseHTTPRequestHandler)
+    except OSError:
+        if args.new_key:
+            print('The paper trading service is using the login port. Stop it first: '
+                'scripts/rupeezy_paper_service.py uninstall')
+            return 2
+        return wait_for_service(args.folder, app)
+    with server:
+        login = login_url(app)
         print(f'Opening {login}\nSign in there. This waits up to 5 minutes.')
         webbrowser.open(login)
         callback = wait_for_callback(server, 300)
     if callback is None:
         print('No login arrived. Check that the app redirect URL is http://127.0.0.1:8766/callback, then try again.')
         return 2
-    save_settings(settings, app, secret, 'http://127.0.0.1:8766' + callback)
-    client = None
     try:
-        app, secret, auth = load_settings(settings)
-        client = RupeezyReadOnly(secret)
-        client.authenticate(app, auth)
-        client.save_session(args.folder / 'session.local.json')
+        finish_login(args.folder, app, secret, callback)
     except BrokerCheckError as error:
         print(f'Rupeezy login failed: {error}. No orders sent.')
         print('If the application ID or secret is wrong, run this again with --new-key.')
         return 2
-    finally:
-        if client:
-            client.close()
     print('Connected. The session is saved on this Mac only. No orders sent.')
     return 0
 

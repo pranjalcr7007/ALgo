@@ -130,3 +130,33 @@ def test_max_holding_exit_is_queued_once_even_without_market_inputs(tmp_path):
     assert len(events)==1 and events[0]['signal']['reason']=='max_holding'
     assert events[0]['signal']['side']=='SELL'
     book.close()
+
+
+@pytest.mark.parametrize('review, closes, entry, expected', [
+    ('monthly', [150., 150., 118.], 125., None),
+    ('daily', [150., 150., 121.], 125., None),
+    ('daily', [150., 150., 120.], 125., 'Trail'),       # 20% below the highest close since the purchase.
+    ('daily', [140., 140., 118.], 139., 'SL'),        # 15% below the average purchase price.
+])
+def test_etf_stops_can_be_checked_at_every_close(review, closes, entry, expected):
+    engine,frame,_=etf_fixture(['HELD'])
+    engine=LiveSignalEngine(CONFIG,ROOT/CONFIG['signal_config'],engine.calendar,etf_universe=['HELD'],etf_stop_review=review)
+    days=pd.DatetimeIndex(frame.date)
+    at=next(i for i in range(275,299) if days[i].weekday()==3 and 8<days[i].day<25)  # Neither a review nor a month start.
+    for offset,close in zip((2,1,0),closes):
+        frame.loc[at-offset,['open','high','low','close']]=[close]*4
+    close_time=lambda day:day.tz_localize('Asia/Kolkata')+pd.Timedelta(hours=15,minutes=30)
+    # The stored peak is still the purchase price: the two days before were never reviewed.
+    held=dict(id='held',symbol='HELD',strategy='etf',average_price=str(entry),peak=str(entry),
+        entry_at=(close_time(days[at-2])-pd.Timedelta(hours=5)).isoformat())
+    when=close_time(days[at])
+    result=engine.etfs({'HELD':frame},when,[held],availability={'HELD':when},allow_partial=True)
+    assert [(s['side'],s['reason']) for s in result]==([('SELL',expected)] if expected else [])
+    if expected:
+        assert pd.Timestamp(result[0]['executable_at'])==days[at+1].tz_localize('Asia/Kolkata')+pd.Timedelta(hours=9,minutes=15)
+    assert held['next_monthly_peak']==(max(closes[:2]+[entry]) if review=='daily' else entry)
+
+
+def test_the_paper_runner_checks_etf_stops_daily():
+    from scripts import rupeezy_paper
+    assert rupeezy_paper.ETF_STOP_REVIEW=='daily' and CONFIG['etf_percentage_stop_review']=='monthly'

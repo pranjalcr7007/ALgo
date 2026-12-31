@@ -15,7 +15,7 @@ There are two separate systems:
 - **Signal engine:** determines the monthly target list and required full exits from finalized daily data.
 - **Execution engine:** attempts those decisions using real quotes, available funds and confirmed fills. It can leave cash or residual holdings when execution fails; it cannot pretend a requested order filled.
 
-Monthly risk checks are intentionally retained. This is not a continuously protected portfolio. A 15% monthly stop condition is not a guarantee that losses stay below 15% between checks or during gaps. A daily-stop variant must have a separate version and backtest.
+Monthly risk checks are intentionally retained. This is not a continuously protected portfolio. A 15% monthly stop condition is not a guarantee that losses stay below 15% between checks or during gaps. A daily-stop variant must have a separate version and backtest. The owner chose the daily check on 29 December 2026 after a backtest (`docs/current-strategy-2021-2026.md` in PR 1): paper trading applies both stops at every close, with a daily-observed peak. Where this document says monthly for stops or the peak, read daily.
 
 ## 2. Immutable economic parameters
 
@@ -159,11 +159,11 @@ Let `S` be the first actual NSE cash session of the calendar month. Let `E` be t
 
 - Readiness and account reconciliation: before the notified regular-session open.
 - Exit window: session open +5 minutes through open +20 minutes.
-- Entry window: begins only after all planned exits have reached final broker states and all required exit quantities are fully sold; it ends at open +45 minutes. Entries may start before +20 if exits are already reconciled.
+- Entry window: begins only after all planned exits have reached final broker states and all required exit quantities are fully sold; it ends at the market close (changed by the owner on 29 December 2026; it was open +45 minutes). Entries may start before +20 if exits are already reconciled.
 - Do not submit orders at or beyond the applicable window cutoff.
 - At cutoffs, request cancellation of remaining working children and continue reconciliation until each is terminal. A cancellation request is not proof of cancellation.
 
-For a normal session these are sell attempts from 09:20 to 09:35 and an entry deadline of 10:00 IST. If a special session is too short to accommodate these windows, mark the cycle `UNEXECUTABLE_SESSION`, do not improvise a different schedule, and require a separately recorded operational decision. No automatic postponement to a different session.
+For a normal session these are sell attempts from 09:20 to 09:35 and an entry deadline of 15:30 IST. If a special session is too short to accommodate these windows, mark the cycle `UNEXECUTABLE_SESSION`, do not improvise a different schedule, and require a separately recorded operational decision. No automatic postponement to a different session.
 
 If the process misses E, mark the cycle missed. Do not execute a stale plan several sessions later automatically. Existing exposure remains and is reported. The following month's normally scheduled plan is independent; an authorized manual recovery must be explicitly logged.
 
@@ -251,7 +251,7 @@ These defaults make the execution behavior deterministic. They are conservative 
 | Latest quote age | <=2 seconds measured from exchange/feed timestamp |
 | Maximum entry spread | 25 basis points of midquote |
 | Maximum entry ask gap above S close | 2% |
-| Entry price collar | Initial valid execution midquote plus 0.50%, capped by S close plus 2% |
+| Entry price collar | S close plus 2% (the extra cap of 0.50% above the initial midquote ended with the all-day window) |
 | Exit price collar | Initial valid execution midquote minus 1% |
 | New-entry total liquidity cap | 1% of median daily unit volume over last 20 completed verified sessions |
 | Every child liquidity cap | 5% of verified cumulative traded units so far on E minus this algo's already filled units in that symbol/side that day |
@@ -272,11 +272,11 @@ Require current best bid and ask, both positive, bid <= ask, and current exchang
 
 Entry spread is `10000 × (ask-bid)/M`; require <=25. Entry gap is `ask / signal_close - 1`; require <=0.02. Downward gaps have no additional symmetric gap exclusion, but all other gates, freshness, spread and liquidity checks still apply. The DMA gate remains the S-derived gate.
 
-Capture the initial valid execution M separately for each intended entry/exit when first evaluated inside its execution window. Freeze that reference for the cycle; repeated retries may not reset the collar and gradually chase the market without bounds.
+Capture the initial valid execution M separately for each intended exit when first evaluated inside its execution window. Freeze that reference for the cycle; repeated retries may not reset the collar and gradually chase the market without bounds.
 
 ### 9.2 Buy limit and tick rounding
 
-Define `buy_ceiling = min(initial_M×1.005, signal_close×1.02)`. Convert the ceiling down to the nearest valid tick. A buy child is eligible only if best ask <= that rounded ceiling. Choose its limit as the smallest valid tick >= current ask, provided it does not exceed the ceiling or current exchange price band. Never round a limit past the ceiling. Respect current exchange lot size.
+Define `buy_ceiling = signal_close×1.02`. Convert the ceiling down to the nearest valid tick. A buy child is eligible only if best ask <= that rounded ceiling. Choose its limit as the smallest valid tick >= current ask, provided it does not exceed the ceiling or current exchange price band. Never round a limit past the ceiling. Respect current exchange lot size.
 
 The total entry episode's committed unit count cannot exceed its desired affordable quantity or its fixed 1%-of-20-session-median-volume cap. The per-child dynamic cumulative-volume and best-ask-depth caps also apply. Fees and pending reservations count before the next child is submitted. Rank order is fixed; a later target is processed only when the earlier target's entry attempt has reached its final batch state or window deadline.
 
@@ -399,7 +399,7 @@ The implementation is not accepted merely because it can send an order. Test all
 - Fees/settlement reservations and broker cash power mapping match real adapter behavior.
 - Daily drawdown uses daily NAV; monthly stop samples do not masquerade as continuous protection.
 
-The new backtest must model the above timing and changed conditions. Daily OHLCV alone cannot prove exact 09:20–10:00 quote-depth/spread/cumulative-volume fills. Use suitable timestamped quote/trade data for execution validation; where unavailable, state a conservative proxy explicitly and do not claim full fill fidelity.
+The new backtest must model the above timing and changed conditions. Daily OHLCV alone cannot prove exact intraday quote-depth/spread/cumulative-volume fills. Use suitable timestamped quote/trade data for execution validation; where unavailable, state a conservative proxy explicitly and do not claim full fill fidelity.
 
 ## 16. Differences from the completed research backtest
 

@@ -169,6 +169,14 @@ def test_stream_bounded_queue_and_unknown_tick(tmp_path):
     assert pd.read_parquet(next(tmp_path.glob('*.parquet'))).ticker.tolist() == ['NSE:TEST']
 
 
+def test_the_observer_copy_is_made_before_the_writer_can_change_the_row(tmp_path):
+    frame, seen = pd.DataFrame([dict(exchange='NSE_EQ', token=1, ticker='NSE:TEST')]), []
+    sink = TickSink(tmp_path, frame, observer=seen.append)
+    sink.queue.put_nowait = lambda row: row.clear()  # The fastest possible writer.
+    sink.ticks_callback(None, [dict(exchange='NSE_EQ', token=1, last_trade_price=100)])
+    assert seen[0]['ticker'] == 'NSE:TEST' and 'enqueue_perf_ns' not in seen[0]
+
+
 def test_long_windows_cover_the_same_period_without_overlap():
     short = list(month_windows('2021-01-01', '2025-09-30'))
     long = list(month_windows('2021-01-01', '2025-09-30', 12))

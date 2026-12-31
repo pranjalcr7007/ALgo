@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 from nifty_strategy.canonical import QUARTERS, UNIVERSE
 from nifty_strategy.etf_rotation import UNIVERSE as ETFS
 from nifty_strategy.execution import ExecutionLedger
-from nifty_strategy.fundamental_screen import load_quarters
+from nifty_strategy.fundamental_screen import load_quarters, price_scale_starts
 from nifty_strategy.live_market_data import LIVE_CACHE_RESERVE_BYTES, LiveMarketCache, atomic_json
 from nifty_strategy.live_signals import LiveSignalEngine, SessionCalendar
 from nifty_strategy.paper_broker import QuotedPaperBroker
@@ -44,7 +44,11 @@ PAPER_UNIVERSE = ROOT/'config/paper-universe.csv'
 LOGIN_ERRORS = {'auth_code_invalid_or_expired', 'broker_http_401', 'broker_http_403', 'session_file_invalid',
     'session_file_not_private', 'credentials_file_invalid', 'credentials_file_permissions_not_private'}
 STOP_ERRORS = LOGIN_ERRORS | {'disk_reserve_reached', 'conservative_daily_request_budget_reached', 'session_rate_state_invalid'}
-LOGIN_EXIT = 3
+LOGIN_EXIT, RUNNING_EXIT = 3, 4
+# ETF entries keep trying from 9:15 to the 15:30 close (docs/etf-momentum-algo-execution-spec.md).
+ETF_ENTRY_MINUTES = 375
+# The owner's choice since 29 December 2026. Set here because the paper account is tied to the config file's contents.
+ETF_STOP_REVIEW = 'daily'
 # https://www.nseindia.com/static/products-services/closing-auction-session
 AUCTION_START, AUCTION_TIME = pd.Timestamp('2026-08-03', tz=TZ), pd.Timedelta(hours=15, minutes=15)
 
@@ -334,7 +338,8 @@ def history(once):
 
 
 def make_scanner(config, sessions, source, cache_root, stocks):
-    engine = LiveSignalEngine(config, ROOT/config['signal_config'], SessionCalendar(sessions, source=source), quarterly_results())
+    engine = LiveSignalEngine(config, ROOT/config['signal_config'], SessionCalendar(sessions, source=source), quarterly_results(),
+        price_scale_starts=price_scale_starts(ROOT/'config/price-scale-starts.json'))
     return SwingScanner(engine, cache_root, stocks)
 
 
@@ -391,11 +396,14 @@ def session():
             log = SessionLog(PAPER/'logs'/(day+'.jsonl'))
             ledger = ExecutionLedger(JOURNAL, config)
             ledger.reconcile_paper()
-            engine = LiveSignalEngine(config, ROOT/config['signal_config'], calendar)
+            engine = LiveSignalEngine(config, ROOT/config['signal_config'], calendar, etf_stop_review=ETF_STOP_REVIEW)
             estimator = ReadOnlyMarginEstimator(client, wanted)
             margins = PaperMargins(lambda symbol, price: estimator(symbol, 'MTF', 10, price, None)['required_margin']/(10*price))
-            runtime = TradingRuntime(ledger, engine, wanted, margins, allow_missing_price_bands=True)
+            runtime = TradingRuntime(ledger, engine, wanted, margins, allow_missing_price_bands=True,
+                etf_entry_minutes=ETF_ENTRY_MINUTES, mark_age_seconds=60)
             broker = QuotedPaperBroker(runtime)
+            for pick in runtime.reopen_etf_entries(started):
+                log('entry_reopened', started, signal_id=pick['signal_id'], strategy='etf', symbol=pick['symbol'])
             scanner = ScannerProcess(make_scanner, (config, [str(d.date()) for d in calendar.sessions], calendar.source, CACHE,
                 [s for s in stocks if s in wanted]))
             for updates in saved:
@@ -533,6 +541,18 @@ def prepare():
 
 
 def run():
+    try:
+        lease = RuntimeLease(RUNTIME/'paper-run', 'live-paper').__enter__()
+    except ValueError:
+        print('Paper trading is already running on this computer.')
+        return RUNNING_EXIT
+    try:
+        return trade_day()
+    finally:
+        lease.__exit__(None, None, None)
+
+
+def trade_day():
     calendar, start = paper_calendar(), now_ist()
     day = start.normalize()
     if day.tz_localize(None) not in calendar.sessions:

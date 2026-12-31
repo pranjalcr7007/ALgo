@@ -124,3 +124,40 @@ def test_filing_timestamp_and_revision_change_eligibility_as_of_publication(tmp_
     screened = apply_screen(decisions, pd.DataFrame(), loaded, "profit_growth")
     assert screened.buy.tolist() == [True, True, False]
     assert quarterly_eligibility(loaded).has_history.iloc[-1]
+
+
+def test_live_reference_counts_sessions_without_a_closing_quarter_hour():
+    days = pd.bdate_range("2023-01-02", periods=203, tz="Asia/Kolkata")
+    frames = []
+    for n, day in enumerate(days):
+        index = pd.date_range(day + pd.Timedelta(hours=9, minutes=15), periods=375 if n < 100 else 360, freq="min")
+        frames.append(pd.DataFrame(dict(open=80., high=100. if n < 202 else 500., low=79., close=80., volume=10), index=index))
+    frames[201]["high"] = 110.  # The session just before the decision counts; the decision's own never does.
+    minutes = pd.concat(frames)
+    decisions = pd.DataFrame(dict(close=[88.], buy=[True]), index=minutes.index[-1:])
+    published = quarters()
+    published["available_date"] = days[-1] - pd.Timedelta(days=1)
+    strict = apply_screen(decisions, minutes, published, "quality_reversion").iloc[0]
+    live = apply_screen(decisions, minutes, published, "quality_reversion", reference_minutes=300).iloc[0]
+    assert pd.isna(strict.entry_discount_from_high) and not strict.buy
+    assert abs(live.entry_discount_from_high-.2) < 1e-9 and live.entry_fundamental_status == "approved" and live.buy
+
+
+def test_live_check_ignores_prices_on_an_older_scale(monkeypatch):
+    from pathlib import Path
+    from nifty_strategy.fundamental_screen import price_scale_starts
+    import nifty_strategy.live_signals as live
+    from tests.test_live_signals import engine, minutes
+    starts = price_scale_starts(Path(__file__).resolve().parents[1]/"config/price-scale-starts.json")
+    assert starts["KOTAKBANK"] == pd.Timestamp("2025-12-22", tz="Asia/Kolkata")
+    data, seen = minutes(), []
+    def screen(rows, history, *args, **options):
+        seen.append((history.index[0], options["reference_minutes"]))
+        return apply_screen(rows, history, *args, **options)
+    monkeypatch.setattr(live, "apply_screen", screen)
+    since, now = pd.Timestamp("2026-09-07", tz="Asia/Kolkata"), pd.Timestamp("2026-09-08 10:15:02", tz="Asia/Kolkata")
+    runner = engine()
+    runner.swing("TEST", data, now)
+    runner.price_scale_starts = {"TEST": since}
+    runner.swing("TEST", data, now)
+    assert seen[0][0] == data.index[0] and seen[1][0] >= since and seen[1][1] == 300

@@ -24,6 +24,11 @@ class QuotedPaperBroker:
             costs='dated_RupeezyCosts_without_provisional_refunds_not_contract_note',
             annual_rate=self.ledger.config['annual_interest_before_gst'],
             financing_gst=self.ledger.config['financing_gst'])
+        window=getattr(runtime,'etf_entry_window',None)
+        # Earlier models this one may replace: one 30-second order, then a window until 10:00.
+        older=[dict(policy),dict(policy,version=2,etf_entry_minutes=45.)]
+        if window is not None:
+            policy.update(version=3,etf_entry_minutes=window.total_seconds()/60)
         self.ledger.db.execute('CREATE TABLE IF NOT EXISTS paper_model (id TEXT PRIMARY KEY,payload TEXT NOT NULL)')
         self.ledger.db.execute('CREATE TABLE IF NOT EXISTS paper_book_use (id TEXT PRIMARY KEY,quantity INTEGER NOT NULL)')
         self.ledger.db.execute('CREATE TABLE IF NOT EXISTS paper_fee_use (id TEXT PRIMARY KEY,amount TEXT NOT NULL)')
@@ -31,9 +36,19 @@ class QuotedPaperBroker:
         with self.ledger.db:
             self.ledger.db.execute('BEGIN IMMEDIATE')
             previous=self.ledger._get('paper_model','policy')
+            if window is not None and previous in older:
+                self.ledger._event('PAPER_MODEL_CHANGED',previous=previous,current=policy)
+                previous=policy
             if previous is not None and previous!=policy:
                 raise ValueError('Paper model changed; explicit journal migration required')
             self.ledger._put('paper_model','policy',policy)
+
+    def _expired(self,order,when):
+        window=self.runtime.etf_entry_window
+        if window is not None and order['strategy']=='etf' and order['side']=='BUY':
+            opening=stamp(order['created_at']).normalize()+pd.Timedelta(hours=9,minutes=15)
+            return when>opening+window
+        return (when-stamp(order['created_at'])).total_seconds()>self.ttl
 
     def _clock(self,when):
         previous=self.ledger._get('paper_model','clock')
@@ -137,7 +152,7 @@ class QuotedPaperBroker:
                 self.ledger.set_order_state(order['intent_id'],'CANCELLED',confirmed_filled=order['filled'])
                 continue
             age=(when-stamp(order['created_at'])).total_seconds()
-            if age>self.ttl:
+            if self._expired(order,when):
                 self.ledger.set_order_state(order['intent_id'],'CANCELLED',confirmed_filled=order['filled'])
                 if order['side']=='SELL' and self.ledger._get('rt_positions',order['position_id']):
                     self.runtime.queue(decision(order['strategy'],order['symbol'],'SELL',order['reason'],when,
@@ -148,7 +163,8 @@ class QuotedPaperBroker:
             price=decimal(quote.ask if order['side']=='BUY' else quote.bid)
             if order['side']=='BUY' and price>decimal(order['limit_price']) or order['side']=='SELL' and price<decimal(order['limit_price']):
                 continue
-            if (quote.ask-quote.bid)/((quote.ask+quote.bid)/2)>.003:
+            worked=order['strategy']=='etf' and order['side']=='BUY' and self.runtime.etf_entry_window is not None
+            if (quote.ask-quote.bid)/((quote.ask+quote.bid)/2)>(.0025 if worked else .003):
                 continue
             lot=self.runtime.instruments[quote.symbol]['lot_size']
             key=f'{revision}:{order["side"]}'
@@ -173,6 +189,8 @@ class QuotedPaperBroker:
                 risk_cap=(balance['nav']-fee)*decimal(self.ledger.config['swing_aggregate_stop_risk_fraction_nav'])
                 if (balance['cash']-contribution<balance['reserve']-released
                         or order['strategy']=='swing' and balance['planned_swing_risk']>risk_cap):
+                    if worked:
+                        continue  # Too small a part to cover its fixed fees; keep working the order.
                     self.ledger.halt_entries('paper_modeled_fill_cost_exceeds_reserved_cash_or_risk')
                     self.ledger.set_order_state(order['intent_id'],'CANCELLED',confirmed_filled=order['filled'])
                     continue
